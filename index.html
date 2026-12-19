@@ -527,9 +527,31 @@ function requirePerm(action,msg){if(canDo(action))return true;
 toast(msg||(S.role==="driver"?"司机端无此权限，只能处理自己的订单/日报/证件":"此操作仅Aki可做，Kiki不能"+({dispatch:"派单/外包",cancel:"取消/恢复订单",reviewDoc:"审证件",backup:"导出/导入备份",settings:"改设置/名单",deleteList:"删除名单",invoicePaid:"标记請求書入金"}[action]||"操作")));return false}
 const requireMgmt=msg=>requirePerm("viewMgmt",msg||"司机端只能看自己的页面");
 const requireDriver=msg=>requirePerm("driverOwn",msg||"此操作只能由司机本人在司机端做");
-/* 双端互通：管理端取消/改派/外包/退回/改单时，给原司机留通知（司机今日页+订单页可见，红点计数） */
+/* 双端互通：管理端取消/改派/外包/退回/改单时，给原司机留通知（司机今日页+订单页可见，红点计数）。
+   演示模式通知挂在订单 driverNotice 上（本机数据）；正式模式通知是数据库 notifications 表的独立记录，
+   dbLoadAll 读回进 S.dbNotices（订单退回待分配后司机已看不到那单，通知不能挂订单），
+   myNotices 把两边统一成 {id,driverNotice:{driverId,text,at,seen}} 供今日页/订单页/红点共用。 */
 function notifyDriver(o,driverId,text){if(!driverId)return;o.driverNotice={driverId,text,at:nowStr(),seen:false}}
-function myNotices(){return S.orders.filter(o=>o.driverNotice&&o.driverNotice.driverId===S.driverId)}
+let _noticeSeenLocal=new Set(); /* 本页已看过的数据库通知：read_at 写回完成前自动刷新读回不许把红点复活 */
+function myNotices(){let a=S.orders.filter(o=>o.driverNotice&&o.driverNotice.driverId===S.driverId);
+if(DB_MODE!=="db")return a;
+let b=(S.dbNotices||[]).filter(n=>n.driverId===S.driverId).map(n=>({id:n.id,driverNotice:n}));
+return b.concat(a)}
+/* 司机看过今日/订单页：数据库通知标已读并写回 notifications.read_at；写失败红字明说+记错误日志，
+   本页先消红点，下次刷新读回若仍未读会重新亮（不假装已同步） */
+function markDbNoticesSeen(){if(DB_MODE!=="db")return;
+let unseen=(S.dbNotices||[]).filter(n=>n.driverId===S.driverId&&!n.seen);
+if(!unseen.length)return;
+unseen.forEach(n=>{n.seen=true;_noticeSeenLocal.add(n.id)});
+let c=typeof sbClient==="function"?sbClient():null;
+if(!c){_logErr("司机通知已读没写回数据库：登录组件没加载出来");return}
+c.from("notifications").update({read_at:new Date().toISOString()})
+.in("id",unseen.map(n=>n.id)).is("read_at",null).select("id")
+.then(({data,error})=>{if(error||!data||data.length<unseen.length){
+let m=error?dbErrMsg(error):"只写回"+(data?data.length:0)+"/"+unseen.length+"条";
+_logErr("司机通知已读写回失败："+m);toast("🔴 通知已读没同步到数据库（"+m+"），刷新后红点可能回来，不影响订单本身")}})
+.catch(e=>{_logErr("司机通知已读写回失败："+dbErrMsg(e));
+toast("🔴 通知已读没同步到数据库，刷新后红点可能回来，不影响订单本身")})}
 /* ===== 订单已读（2026-12-18）=====
    司机打开今日/订单/指示书看到派给自己的单（今天起、已分配/运行中/已完成）即自动记已读：
    正式模式 upsert order_reads(order_id,driver_id,user_id=本人auth uid,read_at=now)，
@@ -710,7 +732,7 @@ function orderCard(o,acts=true){let m=missing(o);return `<div class="card"><div 
 <div class="muted">客人 ${esc(o.guest)} ${esc(o.phone)} · ${o.pax}人 行李${o.bags}${noteAlert(o)?"":" "+esc(o.note||"")}</div>
 ${prepTags(o)}${noteAlert(o)}
 <div class="muted">对外价 ${yen(o.ext)} · 司机金额 ${yen(o.driverAmt)} · 收现金 ${yen(o.cash)}${o.driverId?" · "+esc(drv(o.driverId)?.name||"")+" / "+esc(veh(o.vehicleId)?.plate||""):""}${o.code?" · 预排代号 "+esc(o.code):""}${o.outsource?" · 外包 "+esc(o.outsource)+" "+yen(o.outAmt):""}</div>
-${acts?`<div class="orderacts">${S.role==="admin"&&o.selfAdded&&o.status==="待确认"?`<button class="warn" onclick="confirmSelfOrder('${o.id}')">确认归${esc(drv(o.pendingDriverId)?.name||"该司机")}</button>`:""}${S.role==="admin"&&o.status!=="已取消"?`<button onclick="dispatchUI('${o.id}')">派单/外包</button>`:""}${S.role!=="driver"&&o.status!=="已取消"&&o.status!=="已完成"?`<button class="ghost" onclick="quickTimeUI('${o.id}')">改时间</button>`:""}${S.role!=="driver"?`<button class="ghost" onclick="editOrderDoc('${o.id}')">编辑订单</button>`:""}${S.role==="admin"&&o.status==="待分配"?`<button class="ghost" onclick="setCode('${o.id}')">A–J代号</button>`:""}<button class="ghost" onclick="showDocs('${o.id}')">受理书/指示书</button><button class="ghost" onclick="goDocsForId('${o.id}')">书类库查</button><button class="ghost" onclick="showHistory('${o.id}')">变更记录</button>${S.role==="kiki"?'<span class="muted">Kiki不派单·不取消</span>':""}
+${acts?`<div class="orderacts">${S.role==="admin"&&o.selfAdded&&o.status==="待确认"?`<button class="warn" onclick="confirmSelfOrder('${o.id}')">确认归${esc(drv(o.pendingDriverId)?.name||"该司机")}</button>`:""}${S.role==="admin"&&o.status!=="已取消"?`<button onclick="dispatchUI('${o.id}')">派单/外包</button>`:""}${S.role==="admin"&&o.status==="已分配"?`<button class="warn" onclick="unassignUI('${o.id}')">退回未分配</button>`:""}${S.role!=="driver"&&o.status!=="已取消"&&o.status!=="已完成"?`<button class="ghost" onclick="quickTimeUI('${o.id}')">改时间</button>`:""}${S.role!=="driver"?`<button class="ghost" onclick="editOrderDoc('${o.id}')">编辑订单</button>`:""}${S.role==="admin"&&o.status==="待分配"?`<button class="ghost" onclick="setCode('${o.id}')">A–J代号</button>`:""}<button class="ghost" onclick="showDocs('${o.id}')">受理书/指示书</button><button class="ghost" onclick="goDocsForId('${o.id}')">书类库查</button><button class="ghost" onclick="showHistory('${o.id}')">变更记录</button>${S.role==="kiki"?'<span class="muted">Kiki不派单·不取消</span>':""}
 ${S.role==="admin"&&o.status!=="已取消"?`<button class="danger" onclick="cancelOrder('${o.id}')">取消（留记录）</button>`:""}${S.role==="admin"&&o.status==="已取消"?`<button class="warn" onclick="restoreOrder('${o.id}')">恢复这单</button>`:""}</div>`:""}</div>`}
 function restoreOrder(id){if(!requirePerm("cancel"))return;let o=ord(id);if(!o||o.status!=="已取消"){toast("只有已取消的单能恢复");return}
 if(DB_MODE==="db"){dbRestoreOrder(o);return}
@@ -845,7 +867,7 @@ ${prepTags(o)}${noteAlert(o)}
 <label>外包公司</label><select id="dpO">${S.outsourcers.map(x=>`<option>${esc(x)}</option>`).join("")}</select>
 <label>外包金额</label><input id="dpAmt" type="number" value="10000">
 <p><button class="warn" onclick="doOutsource('${id}')">派外包</button>
-<button class="ghost" onclick="unassign('${id}')">退回待分配</button></p>`)}
+<button class="ghost" onclick="unassign('${id}')">退回未分配</button></p>`)}
 function expiryWarns(o,d,v){let w=[],od=o.date||today(); /* 过期按用车日算，不是按今天：派下周的单，证件下周过期也要警告 */
 let past=x=>!!x&&x<od;
 let chk=(x,label)=>{if(!x)w.push("🔴 "+label+"到期日未填，派单前先确认证件有效");else if(past(x))w.push("🔴 "+label+"在用车日（"+od+"）前已过期（"+x+"）")};
@@ -887,8 +909,13 @@ if(o.status==="已外包"&&o.outsource===$("#dpO").value&&o.outAmt===amt){closeM
 if(DB_MODE==="db"){dbDoOutsource(o,$("#dpO").value,amt);return}
 if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已派外包，不用去了："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");o.outsource=$("#dpO").value;o.outAmt=amt;o.status="已外包";o.code="";o.driverId="";o.vehicleId="";o.selfAdded=false;o.pendingDriverId="";
 o.history.push({at:nowStr(),who:"Aki",what:"派外包 "+o.outsource+" "+yen(o.outAmt)+"，自动生成外包记录进结算"});log("外包 "+o.no);save();closeModal();render()}
+/* 订单卡「退回未分配」一键入口（Aki 2026-12-19定）：不用进派单弹窗，确认框写明解除哪位司机/哪台车防误点 */
+function unassignUI(id){if(!requirePerm("dispatch"))return;let o=ord(id);if(!o){toast("订单不存在，刷新后再退回");return}
+if(o.status!=="已分配"){toast("这单现在是「"+o.status+"」，只有已分配的单能从卡片退回未分配");return}
+let dn=drv(o.driverId)?.name||"司机",vp=veh(o.vehicleId)?.plate||"车辆";
+confirmBox(o.date+" "+o.time+" "+o.type+" "+o.guest+"（"+o.no+"）退回未分配？订单回到待分配，"+dn+" / "+vp+"解除绑定，司机端会收到「订单已取消分配」通知、这单从他列表消失。","退回未分配",()=>unassign(id))}
 function unassign(id){if(!requirePerm("dispatch"))return;let o=ord(id);if(!o||o.status==="已取消"){toast("这单已取消，先点「恢复这单」");return}
-if(o.status==="待分配"&&!o.driverId&&!o.outsource&&!o.selfAdded){closeModal();toast("这单已在待分配，无需重复退回");return} /* 幂等 */if(DB_MODE==="db"){dbUnassign(o);return}if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已退回待分配，暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");o.status="待分配";o.driverId="";o.vehicleId="";o.outsource="";o.outAmt=0;o.selfAdded=false;o.pendingDriverId="";o.history.push({at:nowStr(),who:"Aki",what:"退回待分配"});save();closeModal();render()}
+if(o.status==="待分配"&&!o.driverId&&!o.outsource&&!o.selfAdded){closeModal();toast("这单已在待分配，无需重复退回");return} /* 幂等 */if(DB_MODE==="db"){dbUnassign(o);return}if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);let _hadDriver=!!(o.driverId||o.pendingDriverId);notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已取消分配（退回待分配），暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");o.status="待分配";o.driverId="";o.vehicleId="";o.outsource="";o.outAmt=0;o.selfAdded=false;o.pendingDriverId="";o.history.push({at:nowStr(),who:"Aki",what:"退回待分配，司机/车辆解除绑定"+(_hadDriver?"，已通知司机取消分配":"")});log("退回待分配 "+o.no);save();closeModal();render();toast("已退回待分配，司机/车辆已解除绑定"+(_hadDriver?"，已通知司机订单取消分配":""))}
 /* ===== 第七轮：客人临时改时间/航班延误快速改单 =====
    订单卡「改时间」一键延误+30/+60/+120，运行开始时间同幅顺延（旧版只改用车时间，
    司机按旧运行开始提前出发在机场干等）；改后先查串单冲突/证件过期/已过点，
@@ -1988,6 +2015,9 @@ Object.keys(S.invoicePaidMap).forEach(k=>S.invoicePaidMap[k]=!!S.invoicePaidMap[
 S.invoicePaid=!!S.invoicePaid;
 S.reads=isObj(S.reads)?Object.fromEntries(Object.entries(S.reads).slice(0,5000).map(([k,v])=>[str(k,200),str(v,60)]).filter(([k,v])=>k&&v)):{}; /* 已读 orderId|driverId -> read_at */
 S.monSim=isObj(S.monSim)?Object.fromEntries(Object.entries(S.monSim).filter(([k,v])=>isObj(v)).map(([k,v])=>[str(k,80),{loginAt:str(v.loginAt,40),loginLoc:!!v.loginLoc,lastLocAt:str(v.lastLocAt,40)}])):{};
+S.dbNotices=(Array.isArray(S.dbNotices)?S.dbNotices:[]).filter(isObj).slice(0,100)
+.map(n=>({id:str(n.id,80),driverId:str(n.driverId,80),text:str(n.text,500),at:str(n.at,40),seen:!!n.seen,orderId:str(n.orderId,80)}))
+.filter(n=>n.id&&n.text); /* 正式模式 notifications 读回的司机通知；演示模式不用（myNotices 按 DB_MODE 隔离） */
 S.driverUI=isObj(S.driverUI)?{...S.driverUI}:{tab:"today",step:0,callWhich:"pre",docOrderId:""};
 if(!["today","orders","daily","call","docs","settle","mine","guide"].includes(S.driverUI.tab))S.driverUI.tab="today";
 S.driverUI.step=int(S.driverUI.step,0,0,4);
@@ -3032,11 +3062,11 @@ function inspVal(v){return v===true||v===1||v==="ok"?"ok":v===2||v==="check"?"ch
 function inspOkCount(items){return INSPECT_JP.filter((x,i)=>inspVal((items||{})[i])==="ok").length}
 function drvUI(){S.driverUI=S.driverUI||{tab:"today",step:0,callWhich:"pre",docOrderId:""};return S.driverUI}
 function drvGo(tab,step){closeModal();let u=drvUI();u.flash="";u.callErr=null;u.tab=tab;if(step!==undefined)u.step=step;
-if(tab==="orders")S.orders.forEach(o=>{if(o.driverId===S.driverId)o.seen=true;
-if(o.driverNotice&&o.driverNotice.driverId===S.driverId)o.driverNotice.seen=true});
-if(tab==="today")S.orders.forEach(o=>{ /* 今日页已显示今日订单+全部通知，看过即消红点；未来单不在今日页列出，不误标已看 */
+if(tab==="orders"){S.orders.forEach(o=>{if(o.driverId===S.driverId)o.seen=true;
+if(o.driverNotice&&o.driverNotice.driverId===S.driverId)o.driverNotice.seen=true});markDbNoticesSeen()}
+if(tab==="today"){S.orders.forEach(o=>{ /* 今日页已显示今日订单+全部通知，看过即消红点；未来单不在今日页列出，不误标已看 */
 if(o.driverId===S.driverId&&o.date===today())o.seen=true;
-if(o.driverNotice&&o.driverNotice.driverId===S.driverId)o.driverNotice.seen=true});
+if(o.driverNotice&&o.driverNotice.driverId===S.driverId)o.driverNotice.seen=true});markDbNoticesSeen()}
 save();render();window.scrollTo(0,0)}
 function myOrders(date){return S.orders.filter(o=>o.date===(date||today())&&o.driverId===S.driverId&&isDriverOrder(o)).sort((a,b)=>{let ka=a.time+a.no+"|"+a.id,kb=b.time+b.no+"|"+b.id;return ka<kb?-1:ka>kb?1:0})}
 function nextOrd(os){return os.find(o=>o.status==="运行中")||os.find(o=>o.status==="已分配")} /* 待分配/待确认/已外包的残留driverId不算下一单，不能误出发 */
@@ -6451,6 +6481,21 @@ chk("282 访问门确认不了不放行",noLib282==="blocked"&&denied282==="bloc
 &&String(dbLogin).includes("gateRemembered")&&String(dbLogout).includes("dbBoot")
 &&String(sessionExpired).includes("dbBoot")&&String(exitDemo).includes("dbBoot"),
 "匿名读访问门被数据库拒绝/门记录不存在/登录组件没加载时停访问门确认失败页,不显示登录框和演示入口;读到正式+临时哈希且本机没记住先输门码,记住才放行;ark明确关门(哈希空)才直达登录;退出登录/会话失效/退出演示都重新确认访问门");
+/* 283 退回未分配数据库通知：dbUnassign 成功后写 notifications 给原司机，失败明说；司机端读回显示+红点 */
+let _mode283=DB_MODE,_role283=S.role,_drv283=S.driverId,_notices283=S.dbNotices;
+DB_MODE="db";S.role="driver";S.driverId="d1";
+S.dbNotices=[{id:"n283",driverId:"d1",text:"🟡 订单已取消分配（退回待分配），暂不用去："+t+" 10:30 接机 机场→酒店（ST-283）",at:nowStr(),seen:false,orderId:""}];
+let _mine283=myNotices().some(x=>x.id==="n283"&&x.driverNotice.text.includes("订单已取消分配"));
+let _today283=drvToday().includes("订单已取消分配"),_badge283=drvBadges().today>=1;
+DB_MODE=_mode283;S.role=_role283;S.driverId=_drv283;S.dbNotices=_notices283;
+chk("283 退回未分配司机通知落库",_mine283&&_today283&&_badge283
+&&String(dbUnassign).includes("dbNotifyDriver")&&String(dbUnassign).includes("司机通知没发出去")
+&&String(dbUnassign).indexOf("dbPatchOrder")<String(dbUnassign).indexOf("dbNotifyDriver")
+&&String(dbNotifyDriver).includes('from("notifications")')&&String(dbNotifyDriver).includes('eq("driver_id"')
+&&String(dbNotifyDriver).includes("还没开通登录账号")
+&&String(dbLoadAll).includes('from("notifications")')&&String(dbLoadAll).includes("recipient_id")
+&&String(markDbNoticesSeen).includes("read_at"),
+"正式模式退回待分配:先写订单解除绑定、再按原司机账号写入notifications「订单已取消分配」并读回确认;司机没账号/写入失败结果红字明说请电话告知,不假装已通知;司机端读回通知显示今日页+亮红点,看过写回read_at");
 
 }catch(e){rows.push(["自测执行出错",false,String(e&&e.message||e)])}
 window._selfTesting=false;window._pendingSync=null;
@@ -6717,7 +6762,7 @@ return `<div class="card" style="border:1px solid var(--acc2)"><b class="grn">�
 <span class="muted">账号 ${esc(DB_PROFILE?DB_PROFILE.username:"")} · 订单 ${S.orders.length} 单 · 司机 ${S.drivers.length} 人 · 车辆 ${S.vehicles.length} 台 · 来源 ${S.sources.length} 个${S.role==="driver"?"（只显示派给你的订单，数据库权限控制）":""}</span>
 ${DB_EXTRAS_ERR?`<div class="red" style="margin-top:6px">🔴 ${esc(DB_EXTRAS_ERR)}（这几类先按空显示，不要当没有记录）</div>`:""}
 ${empty?`<div style="margin-top:6px"><b>数据库目前是空的</b><span class="muted">：还没有订单/司机/车辆数据（这里显示的是空状态，不是演示数据）。新建订单会真实写进数据库。</span></div>`:""}
-<details class="more"><summary>已接数据库的功能清单</summary><div class="muted" style="margin-top:4px">已接数据库（写成功读回确认才显示，失败红字报错、表单保留）：新建订单、司机自添单、确认自添、派单/改派/外包/退回待分配、A–J代号、取消/恢复、收集表补金额、编辑订单（内部价Aki/Kiki可见，Kiki只能补空）、司机出发/到达/休息、一次定位上报、日报保存、点呼保存、日常点检、车辆/司机档案增改与状态（仅Aki）、管理者档案增改（仅Aki）、遗失物/苦情登记编辑处理、设置与来源/外包名单（仅Aki，默认价读settings）、证件/车辆照片/点呼视频文件本体上传私有文件库+审核+签名链接下载、导入Excel/CSV逐单写库、入金标记、账号管理（仅ark建号/重置密码/停用启用，含最近登录）、订单已读（司机看到自己的单自动记，订单卡显示已读/未读）、监控页（ark/Kiki看每位司机登录/已读/出发到达/定位/日报点呼，未读临近用车标红）。暂未接（点了会红字提示未保存）：請求書/領収書/工资单编辑、备份导入。旧的只存文件名记录下载不了原件，重新上传一次即可。</div></details></div>`}
+<details class="more"><summary>已接数据库的功能清单</summary><div class="muted" style="margin-top:4px">已接数据库（写成功读回确认才显示，失败红字报错、表单保留）：新建订单、司机自添单、确认自添、派单/改派/外包/退回待分配（退回后写入notifications通知原司机「订单已取消分配」，司机今日页/订单页可见亮红点，通知失败会在结果里红字明说）、A–J代号、取消/恢复、收集表补金额、编辑订单（内部价Aki/Kiki可见，Kiki只能补空）、司机出发/到达/休息、一次定位上报、日报保存、点呼保存、日常点检、车辆/司机档案增改与状态（仅Aki）、管理者档案增改（仅Aki）、遗失物/苦情登记编辑处理、设置与来源/外包名单（仅Aki，默认价读settings）、证件/车辆照片/点呼视频文件本体上传私有文件库+审核+签名链接下载、导入Excel/CSV逐单写库、入金标记、账号管理（仅ark建号/重置密码/停用启用，含最近登录）、订单已读（司机看到自己的单自动记，订单卡显示已读/未读）、监控页（ark/Kiki看每位司机登录/已读/出发到达/定位/日报点呼，未读临近用车标红）。暂未接（点了会红字提示未保存）：請求書/領収書/工资单编辑、备份导入。旧的只存文件名记录下载不了原件，重新上传一次即可。</div></details></div>`}
 async function dbBoot(){if(window._selfTesting)return;render();let c=sbClient();
 if(!c){DB_MODE="gate";GATE.blocked=true;GATE.err="访问门确认失败（登录组件没加载出来，多半网络问题），先不显示登录页。请检查网络后点「重新确认」。";render();return}
 if(!_authHooked&&c.auth&&c.auth.onAuthStateChange){_authHooked=true;
@@ -6748,7 +6793,7 @@ if(prof.is_active===false){await c.auth.signOut();DB_MODE="login";
 DB_LOGIN_ERR="这个账号已停用，请找 Aki。";render();return}
 if(prof.role==="driver"&&!prof.driver_id){await c.auth.signOut();DB_MODE="login";
 DB_LOGIN_ERR="这个司机账号还没绑定司机档案（profiles.driver_id 为空），看不到自己的单，请找 Aki 在账号管理里绑定后再登录。";render();return}
-DB_PROFILE=prof;DB_ACCOUNTS=null;DB_ACCOUNTS_ERR="";_acctErr="";monReset();_readTried={};S.reads={};S.logs=[];S.uploads=[];S.managers=[];S.lostItems=[];S.complaints=[];S.docEdits={};S.reports={};delete S.selfTest;
+DB_PROFILE=prof;DB_ACCOUNTS=null;DB_ACCOUNTS_ERR="";_acctErr="";monReset();_readTried={};_noticeSeenLocal=new Set();S.dbNotices=[];S.reads={};S.logs=[];S.uploads=[];S.managers=[];S.lostItems=[];S.complaints=[];S.docEdits={};S.reports={};delete S.selfTest;
 S.settings={ext7:16000,ext10:18000,int7:"",int10:"",driverPay:5000,wageNote:"",etcQuota:0,fuelQuota:0,parkQuota:0,regNo:""}; /* 正式模式不带演示设置残留；默认价随后由settings表覆盖，内部价默认留空 */
 S.invoicePaidMap={};S.invoicePaid=false;DB_SETTINGS_ROWS={};
 S.role=prof.role==="aki"?"admin":prof.role==="kiki"?"kiki":"driver";
@@ -6767,7 +6812,7 @@ function renderKeepScroll(){let y=window.scrollY||0;render();
 if(Math.abs((window.scrollY||0)-y)>1)window.scrollTo(0,y)} /* 重渲染不跳顶：旧系统自动刷新下拉跳回去的毛病不重犯 */
 function dataFingerprint(){try{return JSON.stringify({o:S.orders,d:S.drivers,v:S.vehicles,u:S.uploads,
 r:S.reports,src:S.sources,out:S.outsourcers,set:S.settings,paid:S.invoicePaidMap,reads:S.reads,
-lost:S.lostItems,comp:S.complaints,doc:S.docEdits,mgr:S.managers},
+lost:S.lostItems,comp:S.complaints,doc:S.docEdits,mgr:S.managers,notices:S.dbNotices},
 (k,v)=>k==="photoUrl"?undefined:v)}catch(e){return""}} /* 车辆照片签名链接每次读回都变，不算数据变化 */
 async function dbRefresh(){if(_dbBusy)return;_dbBusy=true;_lastAutoRefresh=Date.now();
 try{let before=dataFingerprint();await dbLoadAll();
@@ -6967,6 +7012,22 @@ await dbLoadExtras(c);
 try{applyReads(await dbReadAllSoft("order_reads"));MON.readsErr=""}
 catch(e){MON.readsErr="order_reads 读取失败："+dbErrMsg(e);
 if(S.role!=="driver")DB_EXTRAS_ERR=(DB_EXTRAS_ERR?DB_EXTRAS_ERR+"；":"")+MON.readsErr+"（已读状态先按未读显示，不要当司机没看）"}
+/* 司机通知 notifications：只读发给自己账号的（RLS 也只放行收件人），未读排前、最近50条；
+   退回未分配/取消这类通知针对司机已看不到的单，必须靠这张表送达。读失败红字明说，不装成没通知 */
+if(S.role==="driver"&&DB_PROFILE){try{
+let {data,error}=await c.from("notifications")
+.select("id,kind,title,body,order_id,read_at,created_at")
+.eq("recipient_id",DB_PROFILE.id).is("deleted_at",null)
+.order("read_at",{ascending:true,nullsFirst:true}).order("created_at",{ascending:false}).limit(50);
+if(error)throw new Error(dbErrMsg(error));
+S.dbNotices=(data||[]).map(n=>({id:n.id,driverId:S.driverId,
+text:String(n.title||"")+(n.body?"："+n.body:""),
+at:n.created_at?new Date(n.created_at).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"",
+seen:!!n.read_at||_noticeSeenLocal.has(n.id),orderId:n.order_id||""}))
+.filter(n=>n.text)}
+catch(e){S.dbNotices=S.dbNotices||[];
+DB_EXTRAS_ERR=(DB_EXTRAS_ERR?DB_EXTRAS_ERR+"；":"")+"notifications 司机通知读取失败："+dbErrMsg(e)+"（可能有通知没显示，点「刷新数据」重试；订单本身以订单列表为准）"}}
+else S.dbNotices=[];
 recoveryNotice="";normalize()}
 async function dbInsertOrder(o,opts){let c=sbClient();if(!c)throw new Error("登录组件没加载出来");
 let src=DB_SOURCES.find(x=>x.name===o.source&&x.is_active!==false&&(x.kind==="order_source"||x.kind==="both"));
@@ -7126,13 +7187,31 @@ try{await dbSaveAmounts(o.id,{outsourcer_amount:amt})}
 catch(e){warn="（⚠订单已外包，但外包金额写入失败："+dbErrMsg(e)+"，请补录金额）"}
 closeModal()},
 ()=>"✔ 已派外包并写入数据库、读回确认："+name+" "+yen(amt)+warn)}
-function dbUnassign(o){let warn="";
+/* 正式模式给司机发通知：写入 notifications 表（recipient_id=司机登录账号 profiles.id，
+   司机端 dbLoadAll 读回显示在今日页/订单页并亮红点）。司机没开通账号/写入失败都抛错，
+   由调用方把「通知没发出去」明说进结果提示，绝不假装已通知。 */
+async function dbNotifyDriver(driverId,orderId,kind,text){let c=sbClient();if(!c)throw new Error("登录组件没加载出来");
+let {data:profs,error}=await c.from("profiles").select("id,is_active").eq("driver_id",driverId);
+if(error)throw new Error("查司机登录账号失败："+dbErrMsg(error));
+let ids=(profs||[]).filter(p=>p.is_active!==false).map(p=>p.id);
+if(!ids.length)throw new Error("该司机还没开通登录账号（账号管理里没有绑定他的账号），通知发不出去");
+let rows=ids.map(id=>({recipient_id:id,kind,title:text,order_id:orderId||null}));
+let {data,error:e2}=await c.from("notifications").insert(rows).select("id");
+if(e2)throw new Error(dbErrMsg(e2));
+if(!data||data.length<rows.length)throw new Error("通知只写入"+(data?data.length:0)+"/"+rows.length+"条，未读回确认");
+return data.length}
+function dbUnassign(o){let warn="",dn=drv(o.driverId)?.name||"",vp=veh(o.vehicleId)?.plate||"",
+oldDriverId=o.driverId||o.pendingDriverId||"",noticeOk=false;
+let noticeText="🟡 订单已取消分配（退回待分配），暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）";
 dbWriteRun("退回待分配",async()=>{let patch={status:"pending_assignment",driver_id:null,
 vehicle_id:null,outsourcer_id:null,dispatch_code:null};dbClearActuals(o,patch);
-await dbPatchOrder(o,patch);
-try{await dbClearOutAmt(o)}catch(e){warn="（⚠已退回，但旧外包金额没清掉："+dbErrMsg(e)+"）"}
+await dbPatchOrder(o,patch); /* 先退回成功再通知：退回失败时司机不能收到假取消 */
+try{await dbClearOutAmt(o)}catch(e){warn+="（⚠已退回，但旧外包金额没清掉："+dbErrMsg(e)+"）"}
+if(oldDriverId){try{await dbNotifyDriver(oldDriverId,o.id,"unassigned",noticeText);noticeOk=true}
+catch(e){warn+="（🔴 订单已退回，但司机通知没发出去："+dbErrMsg(e)+"。请电话/微信告诉"+(dn||"原司机")+"这单已取消分配、不用去了，不要当他已收到）"}}
 closeModal()},
-()=>"✔ 已退回待分配并写入数据库、读回确认"+warn)}
+()=>"✔ 已退回待分配并写入数据库、读回确认"+(dn?"，"+dn+(vp?" / "+vp:"")+"已解除绑定":"，司机/车辆已解除绑定")
++(noticeOk?"，已通知司机「订单已取消分配」（司机端今日页/订单页可见、亮红点，这单从他列表消失）":"")+warn)}
 function dbApplyCode(o,c){let dup=c?S.orders.find(x=>x.id!==o.id&&x.code===c&&x.status==="待分配"&&x.date===o.date&&x.time===o.time):null;
 dbWriteRun("设代号",async()=>{await dbPatchOrder(o,{dispatch_code:c||null});closeModal()},
 c?"✔ 已设预排代号 "+c+" 并写入数据库"+(dup?"（⚠同日同时还有一单也是"+c+"："+dup.no+"，确认不是重了）":""):"✔ 已清空代号并写入数据库")}
