@@ -813,7 +813,7 @@ ${todo.length?todo.map(x=>`<div class="row" style="padding:3px 0"><span class="$
 ${capSlice("homeToday",tod).map(o=>`<tr><td>${esc(o.time)}</td><td>${srcTag(o)}</td><td>${esc(o.type)}·${o.seats}座</td><td>${esc(o.guest)}${missing(o).length?' <span class="tag miss">待补</span>':""}</td><td>${esc(o.from)} → ${esc(o.to)}</td><td>${o.driverId?esc(drv(o.driverId)?.name||"")+" / "+esc(veh(o.vehicleId)?.plate||""):o.outsource?esc(o.outsource):o.code?"预排 "+esc(o.code):"—"}</td><td>${esc(o.status)}</td></tr>`).join("")||'<tr><td colspan="7" class="muted">今日无订单</td></tr>'}
 </table><p><button onclick="go('orders')">进入订单管理</button></p></div>
 <div class="card"><h3>今日日报</h3><table><tr><th>司机</th><th>今日单数</th><th>日报</th><th>出车前点呼</th><th>归库点呼</th></tr>
-${repDrivers.map(d=>{let r=getReport(d.id,t),n=tod.filter(o=>o.driverId===d.id&&isDriverOrder(o)).length;return `<tr><td>${esc(d.name)}</td><td>${n}</td><td><span class="tag ${r.submitted?"ok":"miss"}">${r.submitted?"已交":"未交"}</span></td><td>${r.preCall?"✔已结束 "+esc(r.preCall.doneAt||r.preCall.at):r.preCallDraft?"填写中·未结束":"未记"}</td><td>${r.postCall?"✔已结束 "+esc(r.postCall.doneAt||r.postCall.at):r.postCallDraft?"填写中·未结束":"未记"}</td></tr>`}).join("")}
+${repDrivers.map(d=>{let r=getReport(d.id,t),n=tod.filter(o=>o.driverId===d.id&&isDriverOrder(o)).length;return `<tr><td>${esc(d.name)}</td><td>${n}</td><td><span class="tag ${r.submitted?"ok":"miss"}">${r.submitted?"已交":"未交"}</span></td><td>${r.preCall?"✔点呼 "+esc(r.preCall.at)+(r.preCall.doneAt&&r.preCall.doneAt!==r.preCall.at?"（保存 "+esc(r.preCall.doneAt)+"）":""):r.preCallDraft?"填写中·未结束":"未记"}</td><td>${r.postCall?"✔点呼 "+esc(r.postCall.at)+(r.postCall.doneAt&&r.postCall.doneAt!==r.postCall.at?"（保存 "+esc(r.postCall.doneAt)+"）":""):r.postCallDraft?"填写中·未结束":"未记"}</td></tr>`}).join("")}
 </table><p><button class="ghost" onclick="go('daily')">进入日报</button></p></div>`}
 function vAlerts(){let al=alerts();
 let expItems=[];
@@ -2155,7 +2155,8 @@ r.submitted=!!r.submitted;r.vehicleId=str(r.vehicleId,80);r.outOrderId=str(r.out
 r.outFrom=str(r.outFrom,500);r.draftAt=timeOr(r.draftAt);
 const cleanCall=c=>{if(!isObj(c))return null;return{at:timeOr(c.at),
 alcohol:["無","有"].includes(c.alcohol)?c.alcohol:"",health:str(c.health,100),method:str(c.method,100),
-note:str(c.note,500),done:!!c.done,doneAt:timeOr(c.doneAt)}};
+note:str(c.note,500),done:!!c.done,doneAt:timeOr(c.doneAt),
+alcoholValue:c.alcoholValue===""||c.alcoholValue==null?"":num(c.alcoholValue,0,0,10),executor:str(c.executor,80)}};
 r.preCall=cleanCall(r.preCall);r.postCall=cleanCall(r.postCall);
 r.preCallDraft=cleanCall(r.preCallDraft);r.postCallDraft=cleanCall(r.postCallDraft);
 if(!r.preCall)delete r.preCall;if(!r.postCall)delete r.postCall;
@@ -2185,7 +2186,7 @@ if(!Array.isArray(r.segs))r.segs=[];
 r.segs=r.segs.filter(isObj).slice(-200).map(sg=>{let x={id:/^[A-Za-z0-9_-]+$/.test(sg.id||"")?sg.id:"s"+uid(),
 kind:sg.kind==="rest"?"rest":"run",orderId:str(sg.orderId,80),vehicleId:str(sg.vehicleId,80),label:str(sg.label,200),
 from:str(sg.from,500),to:str(sg.to,500),departAt:timeOr(sg.departAt),departPlace:str(sg.departPlace,500),
-arriveAt:timeOr(sg.arriveAt),arrivePlace:str(sg.arrivePlace,500),minutes:num(sg.minutes,0,0,100000),stopIdx:int(sg.stopIdx,0,0,20),legTotal:int(sg.legTotal,0,0,20)};
+arriveAt:timeOr(sg.arriveAt),arrivePlace:str(sg.arrivePlace,500),passengers:sg.passengers===""||sg.passengers==null?"":int(sg.passengers,0,0,100),minutes:num(sg.minutes,0,0,100000),stopIdx:int(sg.stopIdx,0,0,20),legTotal:int(sg.legTotal,0,0,20)};
 let dl=cleanLoc(sg.departLoc),al=cleanLoc(sg.arriveLoc),ll=cleanLoc(sg.pinLoc||sg.liveLoc);
 if(dl)x.departLoc=dl;if(al)x.arriveLoc=al;if(ll&&ll.status==="ok")x.pinLoc=ll;return x});
 {let rl=cleanLoc(r.pinLoc||r.liveLoc);if(rl&&rl.status==="ok")r.pinLoc=rl;else delete r.pinLoc;delete r.liveLoc}
@@ -2434,8 +2435,8 @@ return `<tr><td>${date}</td><td>${esc(d.name)}${_multi?` <span class="tag st">${
 else if(S.dailyTab==="call"){h+=dateRangeUI("call");let rows=callRows(),shownR=capSlice("callRows",rows);h+=capNote("callRows",rows.length,shownR.length);
 h+=`<div class="card"><div class="row"><h3>点呼记录簿（${rows.length}份）</h3><span class="muted">点「规定表格预览」看A4点呼記録簿（黑框表格）；「编辑」是输入界面</span><span class="sp"></span><button onclick="batchPrintCall()">批量打印点呼</button></div>
 <table class="listtbl call-list"><tr><th>日期</th><th>司机</th><th>出车前</th><th>酒精</th><th>归库</th><th>酒精</th><th>视频</th><th>操作（规定表格/改）</th></tr>
-${shownR.map(({d,date,r})=>`<tr><td>${date}</td><td>${esc(d.name)}</td><td>${r.preCall?"✔已结束 "+esc(r.preCall.doneAt||r.preCall.at):r.preCallDraft?'<span class="red">填写中·未结束</span>':"未记"}</td><td class="${r.preCall&&r.preCall.alcohol==="有"?"red":"grn"}">${r.preCall?esc(r.preCall.alcohol):"—"}</td>
-<td>${r.postCall?"✔已结束 "+esc(r.postCall.doneAt||r.postCall.at):r.postCallDraft?'<span class="red">填写中·未结束</span>':"未记"}</td><td class="${r.postCall&&r.postCall.alcohol==="有"?"red":"grn"}">${r.postCall?esc(r.postCall.alcohol):"—"}</td>
+${shownR.map(({d,date,r})=>`<tr><td>${date}</td><td>${esc(d.name)}</td><td>${r.preCall?"✔点呼 "+esc(r.preCall.at)+(r.preCall.doneAt&&r.preCall.doneAt!==r.preCall.at?"（保存 "+esc(r.preCall.doneAt)+"）":""):r.preCallDraft?'<span class="red">填写中·未结束</span>':"未记"}</td><td class="${r.preCall&&r.preCall.alcohol==="有"?"red":"grn"}">${r.preCall?esc(r.preCall.alcohol):"—"}</td>
+<td>${r.postCall?"✔点呼 "+esc(r.postCall.at)+(r.postCall.doneAt&&r.postCall.doneAt!==r.postCall.at?"（保存 "+esc(r.postCall.doneAt)+"）":""):r.postCallDraft?'<span class="red">填写中·未结束</span>':"未记"}</td><td class="${r.postCall&&r.postCall.alcohol==="有"?"red":"grn"}">${r.postCall?esc(r.postCall.alcohol):"—"}</td>
 <td>${S.uploads.filter(u=>u.driverId===d.id&&u.kind==="点呼视频"&&(String(u.at).startsWith(date)||String(u.at).startsWith(date.replaceAll("-","/")))).length}件</td>
 <td><button class="small" onclick="previewCallPrint('${d.id}','${date}')">规定表格预览（点呼記録簿）</button> <button class="ghost small" onclick="editCall('${d.id}','${date}')">编辑</button> <button class="ghost small" onclick="downloadHTML('点呼-${date}-${d.id}.html',callPrintHTML('${d.id}','${date}'))">下载</button></td></tr>`).join("")||'<tr><td colspan="8" class="muted">范围内无点呼</td></tr>'}</table>
 <p class="muted">两次点呼均须酒精检测器确认（運輸規則第24条）；保存1年。</p></div>`}
@@ -2523,6 +2524,10 @@ openModal(`<h3>编辑点呼 ${esc(drv(driverId).name)} ${date}（输入界面，
 <label>出车前健康<input name="health" value="${esc(r.preCall?.health||"")}" placeholder="良好/不良"></label>
 <label>归库方法<input name="postMethod" value="${esc(r.postCall?.method||"")}" placeholder="対面/電話など"></label>
 <label>归库健康<input name="postHealth" value="${esc(r.postCall?.health||"")}" placeholder="良好/不良"></label>
+<label>出车前酒精数值mg/L<input name="preAlcVal" type="number" step="0.01" min="0" value="${esc(r.preCall?.alcoholValue??"")}"></label>
+<label>归库酒精数值mg/L<input name="postAlcVal" type="number" step="0.01" min="0" value="${esc(r.postCall?.alcoholValue??"")}"></label>
+<label>运行管理者（出车前）<input name="preExecutor" value="${esc(r.preCall?.executor||"")}"></label>
+<label>运行管理者（归库）<input name="postExecutor" value="${esc(r.postCall?.executor||"")}"></label>
 <label>指示事項（出车前）<input name="preNote" value="${esc(r.preCall?.note||"")}"></label>
 <label>自動車・道路・運行の状況（归库）<input name="postNote" value="${esc(r.postCall?.note||"")}" placeholder="例：異常なし"></label></div>
 <p><button type="submit">保存（留变更记录）</button></p></form>`);
@@ -2531,9 +2536,9 @@ if(f.get("preAt")&&!f.get("preAlc")){toast("出车前酒精必须明选「無」
 if(f.get("postAt")&&!f.get("postAlc")){toast("归库酒精必须明选「無」或「有」，不能默认");return}
 if(DB_MODE==="db"){dbEditCall(driverId,date,r,f);return}
 let before=JSON.stringify([r.preCall,r.postCall]);
-if(f.get("preAt")){r.preCall={at:f.get("preAt"),alcohol:f.get("preAlc"),method:f.get("method"),health:f.get("health"),note:f.get("preNote")||"",done:true,doneAt:r.preCall?.doneAt||f.get("preAt")};delete r.preCallDraft} /* 指示事項随编辑保留，不被清空后在表格里冒充无指示 */
+if(f.get("preAt")){r.preCall={at:f.get("preAt"),alcohol:f.get("preAlc"),method:f.get("method"),health:f.get("health"),note:f.get("preNote")||"",alcoholValue:f.get("preAlcVal")===""?"":+f.get("preAlcVal"),executor:f.get("preExecutor")||"",done:true,doneAt:r.preCall?.doneAt||f.get("preAt")};delete r.preCallDraft} /* 指示事項随编辑保留，不被清空后在表格里冒充无指示 */
 else if(r.preCall){delete r.preCall;delete r.preCallDraft} /* 清空时刻=删掉误记点呼，不再删不掉 */
-if(f.get("postAt")){r.postCall={at:f.get("postAt"),alcohol:f.get("postAlc"),method:f.get("postMethod"),health:f.get("postHealth"),note:f.get("postNote")||"",done:true,doneAt:r.postCall?.doneAt||f.get("postAt")};delete r.postCallDraft}
+if(f.get("postAt")){r.postCall={at:f.get("postAt"),alcohol:f.get("postAlc"),method:f.get("postMethod"),health:f.get("postHealth"),note:f.get("postNote")||"",alcoholValue:f.get("postAlcVal")===""?"":+f.get("postAlcVal"),executor:f.get("postExecutor")||"",done:true,doneAt:r.postCall?.doneAt||f.get("postAt")};delete r.postCallDraft}
 else if(r.postCall){delete r.postCall;delete r.postCallDraft}
 r.history.push({at:nowStr(),who:S.role==="admin"?"Aki":"Kiki",what:"编辑点呼记录（原："+before+"）"});
 log("编辑点呼 "+date);save();closeModal();render();toast("点呼已保存并留变更记录")}}
@@ -2551,7 +2556,7 @@ let plate=veh(entry?.vehicleId||ins?.vehicleId||r.vehicleId||os[0]?.vehicleId)?.
 let _outTime=entry?entry.outTime:r.outTime,_inTime=entry?entry.inTime:r.inTime;
 let _outOdo=entry?entry.outOdo:r.outOdo,_inOdo=entry?entry.inOdo:r.inOdo;
 let _outFrom=entry?entry.outFrom:r.outFrom;
-let mgr=(S.managers&&S.managers[0])?S.managers[0].name:"";
+let mgr=r.preCall?.executor||r.postCall?.executor||((S.managers&&S.managers[0])?S.managers[0].name:"");
 let mgr2=(S.managers&&S.managers[1])?S.managers[1].name:"";
 let ymd=date.split("-"),dateTxt=(+ymd[0])+"年　"+(+ymd[1])+"月　"+(+ymd[2])+"日";
 let wx=["晴","雨","雲"].map(w=>`<span class="wx${r.weather===w?" on":""}">${w}</span>`).join("");
@@ -2569,12 +2574,13 @@ if(o&&o.vehicleId)return o.vehicleId===entry.vehicleId;
 return entryIdx===0}; /* 没记车辆的段归第一台车，不丢段 */
 if((r.segs||[]).length)legs=r.segs.filter(_segMine).map(sg=>{let o=sg.orderId?ord(sg.orderId):null;
 return{kind:sg.kind,departAt:sg.departAt||"",departPlace:sg.departPlace||sg.from||"",
-arriveAt:sg.arriveAt||"",arrivePlace:sg.arrivePlace||sg.to||"",pax:o&&o.status!=="已取消"?o.pax:"",order:o, /* 已取消单人数不进日报合计 */
+arriveAt:sg.arriveAt||"",arrivePlace:sg.arrivePlace||sg.to||"",pax:sg.passengers!==""&&sg.passengers!=null?sg.passengers:(o&&o.status!=="已取消"?o.pax:""),segPax:sg.passengers!==""&&sg.passengers!=null,order:o, /* 段上填了乘车人数以段为准，没填才取订单人数；已取消单人数不进合计 */
 restMin:sg.kind==="rest"&&sg.arriveAt?minsBetween(sg.departAt,sg.arriveAt):null}});
+else if(r._fromDb)legs=[]; /* 数据库日报没段就显示空，绝不用订单地点拼出假段落 */
 else legs=os.filter(o=>!entry||!o.vehicleId?entryIdx===0||!entry:o.vehicleId===entry.vehicleId).map(o=>{let dep=o.events.find(e=>e.k==="出发"),arr=o.events.find(e=>e.k==="到达");
 return{kind:"run",departAt:dep?dep.at:(o.startTime||o.time||""),departPlace:o.from||"",
 arriveAt:arr?arr.at:"",arrivePlace:o.to||"",pax:o.pax,order:o,restMin:null}});
-let _paxSeen=new Set(),totalPax=legs.reduce((a,l)=>{if(l.kind!=="run"||!l.pax||!(l.arriveAt||(l.order&&l.order.status==="已完成")))return a; /* 还没到达的段人数不进合计,防误点出发就计人数 */let k=l.order?l.order.id:null;if(k&&_paxSeen.has(k))return a;if(k)_paxSeen.add(k);return a+ +l.pax},0); /* 同一单多段不重复计人数 */
+let _paxSeen=new Set(),totalPax=legs.reduce((a,l)=>{if(l.kind!=="run"||!l.pax||!(l.arriveAt||(l.order&&l.order.status==="已完成")))return a; /* 还没到达的段人数不进合计,防误点出发就计人数 */let k=l.order&&!l.segPax?l.order.id:null;if(k&&_paxSeen.has(k))return a;if(k)_paxSeen.add(k);return a+ +l.pax},0); /* 同一单多段不重复计人数 */
 let totalDist=(_outOdo!==""&&_outOdo!=null&&_inOdo!==""&&_inOdo!=null)?(+_inOdo-+_outOdo):"";if(totalDist!==""&&totalDist<0)totalDist="要確認";
 let blocks=Math.max(14,legs.length);
 let legKind=l=>!l?"":l.kind==="rest"?"":(l.order&&l.pax?"実車":"");
@@ -2596,7 +2602,7 @@ runRows+=`<tr><td class="tm dotb">${esc(l?l.arriveAt:"")}<b>着</b></td>
 <td class="ctr" rowspan="${i===blocks?3:2}">${legKind(nx)}</td><td rowspan="${i===blocks?3:2}"></td></tr>`}
 let _plates=[...new Set(os.map(o=>veh(o.vehicleId)?.plate).filter(Boolean))];
 let contact=[!entry&&_plates.length>1?"使用車両："+_plates.map(esc).join("／"):"",entry?"使用車両 "+(entryIdx+1)+"台目":"",_inTime?"帰庫 "+esc(_inTime):"",r.note?esc(r.note):"",
-r.preCall||r.postCall?"点呼：業務前 "+(r.preCall?esc(r.preCall.at)+" 酒気"+esc(r.preCall.alcohol):"未")+"／業務後 "+(r.postCall?esc(r.postCall.at)+" 酒気"+esc(r.postCall.alcohol):"未"):""
+r.preCall||r.postCall?"点呼：業務前 "+(r.preCall?esc(r.preCall.at)+" 酒気"+esc(r.preCall.alcohol)+(r.preCall.alcoholValue!==""&&r.preCall.alcoholValue!=null?" "+esc(r.preCall.alcoholValue)+"mg/L":""):"未")+"／業務後 "+(r.postCall?esc(r.postCall.at)+" 酒気"+esc(r.postCall.alcohol)+(r.postCall.alcoholValue!==""&&r.postCall.alcoholValue!=null?" "+esc(r.postCall.alcoholValue)+"mg/L":""):"未"):""
 ].filter(Boolean).join("　");
 return `<div class="a4 amform">
 <p class="co">株式会社AM国際交通</p>
@@ -2648,14 +2654,14 @@ let pre=r.preCall,post=r.postCall;
 let _insList=Object.values(repInspections(r));
 let insp=_insList.length?_insList.map(x=>(veh(x.vehicleId)?.plate||"")+" "+(x.at?esc(x.at)+" ":"")+inspOkCount(x.items)+"/16項目正常").join("／"):"未記録";
 let rows=[
-["点呼執行者名",esc((S.managers&&S.managers[0]&&S.managers[0].name)||"運行管理者"),esc((S.managers&&S.managers[0]&&S.managers[0].name)||"運行管理者")], /* 执行者用管理者档案姓名,不写死演示名 */
+["点呼執行者名（運行管理者）",esc(pre?.executor||(S.managers&&S.managers[0]&&S.managers[0].name)||""),esc(post?.executor||(S.managers&&S.managers[0]&&S.managers[0].name)||"")],
 ["運転者名",esc(d.name),esc(d.name)],
 ["自動車登録番号",esc(plate),esc(plate)],
 ["点呼日時",pre?jpDT(date,pre.at):"未記録（未終了）",post?jpDT(date,post.at):"未記録（未終了）"],
-["点呼終了時刻（保存・確認）",pre?esc(pre.doneAt||pre.at)+"　終了":"未終了",post?esc(post.doneAt||post.at)+"　終了":"未終了"],
+["記録保存時刻（システム保存）",pre?esc(pre.doneAt||pre.at):"未記録",post?esc(post.doneAt||post.at):"未記録"],
 ["点呼方法（アルコール検知器の使用の有無／非対面の場合は具体的方法）",
 pre?(pre.method?esc(pre.method)+"・検知器使用 有":"—（未記録）"):"—",post?(post.method?esc(post.method)+"・検知器使用 有":"—（未記録）"):"—"],
-["酒気帯びの有無",pre?esc(pre.alcohol):"—",post?esc(post.alcohol):"—"],
+["酒気帯びの有無（検知器数値）",pre?esc(pre.alcohol)+(pre.alcoholValue!==""&&pre.alcoholValue!=null?"（"+esc(pre.alcoholValue)+" mg/L）":""):"—",post?esc(post.alcohol)+(post.alcoholValue!==""&&post.alcoholValue!=null?"（"+esc(post.alcoholValue)+" mg/L）":""):"—"],
 ["運転者の疾病、疲労、睡眠不足等の状況",pre?esc(pre.health||"—（未記録）"):"—",post?esc(post.health||"—（未記録）"):"—"],
 ["日常点検の状況",insp,"—"],
 ["指示事項",pre?(pre.note?esc(pre.note):"—（未記録）"):"—","—"],
@@ -3253,7 +3259,7 @@ function callState(r,which){drvDraftRestoreCall(r,which);let done=which==="pre"?
 return{done,draft,c:draft||done}}
 function callFormHTML(which,inWiz){let r=getReport(S.driverId,repDate()),{done,draft,c}=callState(r,which);
 let title=which==="pre"?"業務前点呼（出车前点呼）":"業務後点呼（归库点呼）";
-let status=done?'<span class="tag ok">✔ 点呼已结束 '+esc(done.doneAt||done.at)+' · 已保存</span>'
+let status=done?'<span class="tag ok">✔ 点呼 '+esc(done.at)+' 已保存'+(done.doneAt&&done.doneAt!==done.at?'（保存 '+esc(done.doneAt)+'）':'')+'</span>'
 :draft?'<span class="tag miss">填写中 · 未结束（还没点「点呼结束·保存」）</span>'
 :'<span class="tag miss">未记 · 未结束</span>';
 return `<div class="card"><h3>${title} ${status}</h3>
@@ -3264,6 +3270,8 @@ ${inWiz?"":'<p class="muted">填完点下面大按钮保存，没点不算完成
 ${["対面","電話","ビデオ通話"].map(m=>`<option ${c&&c.method&&c.method.includes(m)?"selected":""}>${m}</option>`).join("")}</select></label>
 <label>健康状態<select id="cf-${which}-health" onchange="saveCall('${which}')">
 ${["良好","不良"].map(m=>`<option ${c&&c.health&&c.health.includes(m)?"selected":""}>${m}</option>`).join("")}</select></label>
+<label>酒精数值（mg/L，检测器显示）<input id="cf-${which}-alcval" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(c?.alcoholValue??"")}" placeholder="例：0.00" onchange="saveCall('${which}')"></label>
+<label>运行管理者（点呼執行者）<input id="cf-${which}-executor" value="${esc(c?.executor||(S.managers&&S.managers[0]&&S.managers[0].name)||"")}" placeholder="例：運行管理者姓名" onchange="saveCall('${which}')"></label>
 <label>${which==="pre"?"指示事項":"自動車・道路・運行の状況"}<input id="cf-${which}-note" value="${esc(c?.note||"")}" placeholder="${which==="pre"?"例：安全運転・指示書携行":"例：異常なし"}" onchange="saveCall('${which}')"></label>
 </div>
 <label>アルコール検知器の使用・酒気の有無（必选）</label>
@@ -3281,7 +3289,9 @@ let rec={at:($("#cf-"+which+"-at")||{}).value||old?.at||(r.date===today()?nowHM(
 alcohol:alcohol||old?.alcohol||"",
 health:($("#cf-"+which+"-health")||{}).value||old?.health||"良好",
 method:($("#cf-"+which+"-method")||{}).value||old?.method||"対面",
-note:($("#cf-"+which+"-note")||{}).value??old?.note??"",done:false};
+note:($("#cf-"+which+"-note")||{}).value??old?.note??"",
+alcoholValue:(()=>{let v=($("#cf-"+which+"-alcval")||{}).value;return v===undefined||v===""?(old?.alcoholValue??""):Math.max(0,+v||0)})(),
+executor:($("#cf-"+which+"-executor")||{}).value??old?.executor??"",done:false};
 if(which==="pre"){r.preCallDraft=rec;delete r.preCall}else{r.postCallDraft=rec;delete r.postCall}
 draftMark(r);drvDraftSave(r);drvUI().callErr=null;save();render()}
 function setCallAlcohol(which,v){saveCall(which,v)}
@@ -3291,8 +3301,11 @@ let label=which==="pre"?"業務前点呼":"業務後点呼";
 if(done&&!draft){if(fromWiz){u.step=1;save();render();window.scrollTo(0,0)}else drvGo("today");return true}
 let rec=draft||{at:($("#cf-"+which+"-at")||{}).value||(r.date===today()?nowHM():""),alcohol:"",
 health:($("#cf-"+which+"-health")||{}).value||"良好",method:($("#cf-"+which+"-method")||{}).value||"対面",
-note:($("#cf-"+which+"-note")||{}).value||""};
+note:($("#cf-"+which+"-note")||{}).value||"",
+alcoholValue:(()=>{let v=($("#cf-"+which+"-alcval")||{}).value;return v===undefined||v===""?"":Math.max(0,+v||0)})(),
+executor:($("#cf-"+which+"-executor")||{}).value||""};
 if(!rec.at){u.callErr={which,msg:"请先填点呼時刻，再点「点呼结束·保存」。"};save();render();return false}
+if(rec.alcoholValue!==""&&rec.alcoholValue!=null&&+rec.alcoholValue>0)rec.alcohol="有";
 if(!rec.alcohol){u.callErr={which,msg:"请先选「検知器使用・酒気 無」或「酒気 有」，再点「点呼结束·保存」。没选不算点呼完成。"};save();render();return false}
 if(r.date===today()&&rec.at>nowHM()){toast("提醒：点呼時刻还没到，已按填写保存")}
 if(which==="post"&&r.preCall&&minsBetween(r.preCall.at,rec.at)>16*60){toast("提醒：業務後点呼与業務前点呼超过16小时，已按填写保存")}
@@ -3306,7 +3319,7 @@ r.history=r.history||[];r.history.push({at:nowStr(),who:drv(S.driverId)?.name||"
 what:label+"结束·保存（点呼"+rec.at+" 酒気"+rec.alcohol+" 終了"+rec.doneAt+"）"});
 draftMark(r);log(label+"结束·保存 酒精"+rec.alcohol+" 終了"+rec.doneAt);
 u.flash=rec.alcohol==="有"?"🔴 "+label+"酒気有！不能出车。已记录，管理端日报检查会标红，请立刻联系Aki。"
-:"✔ "+label+"已结束 · 完成时间 "+rec.doneAt+" · 已保存（点呼時刻 "+rec.at+" · 酒気"+rec.alcohol+"）";
+:"✔ "+label+"已保存（点呼 "+rec.at+" · 酒気"+rec.alcohol+(rec.alcoholValue!==""&&rec.alcoholValue!=null?" "+rec.alcoholValue+"mg/L":"")+"）";
 if(fromWiz){u.tab="daily";u.step=1}else u.tab="today";
 save();render();window.scrollTo(0,0);return true}
 function doCall(which){drvUI().callWhich=which;drvGo("call")}
@@ -3447,7 +3460,7 @@ let kindTxt=s.kind==="rest"?"休息":"运行";
 let title="第"+(i+1)+"段 · "+kindTxt+(s.label&&s.label!==kindTxt?" · "+s.label:"");
 let missPlace=!p.start||(!cur&&!p.end);
 return `<div class="segitem${cur?" cur":""}">
-<div class="seghead"><b>${esc(title)}</b>${s.vehicleId?`<span class="muted">${esc(veh(s.vehicleId)?.plate||"")}</span>`:""}
+<div class="seghead"><b>${esc(title)}</b>${s.vehicleId?`<span class="muted">${esc(veh(s.vehicleId)?.plate||"")}</span>`:""}${s.kind==="run"&&s.passengers!==""&&s.passengers!=null?`<span class="muted">乘车 ${esc(s.passengers)}人</span>`:""}
 <span class="tag ${cur?"st":"ok"}">${cur?(s.kind==="rest"?"休息中":"进行中"):"已结束"+(s.kind==="rest"?" · "+minsBetween(s.departAt,s.arriveAt)+"分钟":"")}</span></div>
 <div class="segroute">
 <div class="segpoint"><span class="k">开始</span><span class="tm">${esc(s.departAt||"时间未填")}</span><span class="pl${p.start?"":" miss"}">${p.start?esc(p.start):"地点未填"}${p.startFromOrder?' <span class="muted">（订单上车地点）</span>':""}</span></div>
@@ -3573,7 +3586,7 @@ let legFrom=leg?(leg.idx>0&&leg.runs[leg.idx-1]&&leg.runs[leg.idx-1].arrivePlace
 let from=($("#segFrom")||{}).value||legFrom||lastPlace(r)||(nx?nx.from:"");
 let to=kind==="rest"?from:(($("#segTo")||{}).value||(leg?leg.to:nx?nx.to:""));
 let seg={id:"s"+uid(),kind,orderId:kind==="run"&&nx?nx.id:"",vehicleId:(nx&&nx.vehicleId)||r.vehicleId||"",label:kind==="rest"?"休息":(nx?nx.type+" "+nx.no+(leg?" 第"+(leg.idx+1)+"/"+leg.total+"站":""):"运行"),
-from,to,departAt:nowHM(),departPlace:from,arriveAt:"",arrivePlace:""};
+from,to,departAt:nowHM(),departPlace:from,arriveAt:"",arrivePlace:"",passengers:kind==="run"&&nx?(nx.pax||""):0};
 if(leg){seg.stopIdx=leg.idx;seg.legTotal=leg.total}
 segsOf(r).push(seg);
 if(_pinLoc.last&&_pinLoc.driverId===S.driverId)seg.pinLoc=_pinLoc.last; /* 出发/休息前刚点的一次定位，记到这一段上 */
@@ -3605,6 +3618,7 @@ openModal(`<h3>修改第${_idx+1}段${s.label?" · "+esc(s.label):""}</h3>
 <label>开始时间（出发）<input name="departAt" type="time" value="${esc(s.departAt)}"></label>
 <label>结束时间（到达，进行中留空）<input name="arriveAt" type="time" value="${esc(s.arriveAt)}"></label>
 <label>开始地点（出发地）<input name="departPlace" value="${esc(_p.start)}" placeholder="地点未填，写这里：例 名古屋站 / 酒店名"></label>
+<label>乘车人数（人，空驶填0）<input name="passengers" type="number" min="0" max="100" inputmode="numeric" value="${esc(s.passengers??(s.orderId&&ord(s.orderId)?ord(s.orderId).pax:""))}"></label>
 <label>结束地点（到达地）<input name="arrivePlace" value="${esc(_p.end)}" placeholder="地点未填，写这里：例 中部国际空港 / 酒店名"></label></div>
 ${s.departLoc?locHTML(s.departLoc,s.id+":departLoc",s.kind==="rest"?"休息开始定位":"开始定位"):""}${s.pinLoc?locHTML(s.pinLoc,s.id+":pinLoc","一次定位"):""}${s.arriveLoc?locHTML(s.arriveLoc,s.id+":arriveLoc",s.kind==="rest"?"休息结束定位":"结束定位"):""}
 <div class="stickysave"><button type="submit">保存修改</button> <button type="button" class="danger" onclick="segDelete('${id}','${r.date}')">删除这一段</button></div></form>`);
@@ -3617,6 +3631,7 @@ if(f.get("arriveAt")&&minsBetween(f.get("departAt"),f.get("arriveAt"))>16*60){to
 let _oldOid=s.orderId,_newOid=f.get("orderId")||"";
 if(_newOid&&!myOrders(r.date).some(o=>o.id===_newOid)&&_newOid!==_oldOid){toast("只能绑到自己该日期的订单，未保存");return}
 ["kind","label","departAt","arriveAt","departPlace","arrivePlace","vehicleId"].forEach(k=>s[k]=f.get(k));
+s.passengers=f.get("passengers")===""||f.get("passengers")==null?"":Math.max(0,Math.min(100,+f.get("passengers")||0));
 ensureRepVehicle(r,s.vehicleId);
 s.from=s.departPlace;s.to=s.arrivePlace;
 let _oldO=null;
@@ -3674,6 +3689,7 @@ openModal(`<h3>补录一段 · ${r.date}${r.date!==today()?"（补填）":""}</h
 <label>开始时间（出发）<input name="departAt" type="time" required></label>
 <label>结束时间（到达）<input name="arriveAt" type="time"></label>
 <label>开始地点（出发地）<input name="departPlace" placeholder="例：名古屋站 / 酒店名"></label>
+<label>乘车人数（人，空驶填0）<input name="passengers" type="number" min="0" max="100" inputmode="numeric" placeholder="例：3"></label>
 <label>结束地点（到达地）<input name="arrivePlace" placeholder="例：中部国际空港 / 酒店名"></label></div>
 <div class="stickysave"><button type="submit">保存这一段</button></div></form>`);
 $("#segAddForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);
@@ -3689,7 +3705,8 @@ vehicleId:f.get("vehicleId")||(o&&o.vehicleId)||"",
 label:f.get("label")||(f.get("kind")==="rest"?"休息":o?o.type+" "+o.no:"运行"),
 from:f.get("departPlace")||(_leg?_leg.from:o?o.from:""),to:f.get("arrivePlace")||(_leg?_leg.to:o?o.to:""),
 departAt:dep,departPlace:f.get("departPlace")||(_leg?_leg.from:o?o.from:""),
-arriveAt:arr||"",arrivePlace:f.get("arrivePlace")||(_leg?_leg.to:o?o.to:"")};
+arriveAt:arr||"",arrivePlace:f.get("arrivePlace")||(_leg?_leg.to:o?o.to:""),
+passengers:f.get("passengers")===""||f.get("passengers")==null?(o&&f.get("kind")!=="rest"?(o.pax||""):0):Math.max(0,Math.min(100,+f.get("passengers")||0))};
 if(_leg){seg.stopIdx=_leg.idx;seg.legTotal=_leg.total;if(!f.get("label"))seg.label=o.type+" "+o.no+" 第"+(_leg.idx+1)+"/"+_leg.total+"站"}
 if(seg.kind==="rest"&&seg.arriveAt)seg.minutes=minsBetween(seg.departAt,seg.arriveAt);
 segsOf(r).push(seg);r.segs.sort((a,b)=>a.departAt<b.departAt?-1:a.departAt>b.departAt?1:0);syncStops(r);
@@ -3920,7 +3937,7 @@ function wizEndHTML(){let r=getReport(S.driverId,repDate()),os=myOrders(r.date),
 let restMins=segsOf(r).filter(s=>s.kind==="rest"&&s.arriveAt).reduce((a,s)=>a+minsBetween(s.departAt,s.arriveAt),0);
 let chk=(ok,txt)=>`<div class="${ok?"grn":"red"}">${ok?"✔":"✘"} ${txt}</div>`;
 return `<div class="card"><h3>结束 · 保存日报 ${r.date}${r.date!==today()?"（补填）":""}</h3>
-${chk(!!r.preCall,"業務前点呼"+(r.preCall?" "+r.preCall.at+" 酒気"+r.preCall.alcohol+" ✔終了"+(r.preCall.doneAt||r.preCall.at):r.preCallDraft?" 已填写，未点「点呼结束·保存」":" 未记"))}
+${chk(!!r.preCall,"業務前点呼"+(r.preCall?" "+r.preCall.at+" 酒気"+r.preCall.alcohol+(r.preCall.alcoholValue!==""&&r.preCall.alcoholValue!=null?" "+r.preCall.alcoholValue+"mg/L":"")+" ✔已保存"+(r.preCall.doneAt&&r.preCall.doneAt!==r.preCall.at?"（保存"+r.preCall.doneAt+"）":""):r.preCallDraft?" 已填写，未点「点呼结束·保存」":" 未记"))}
 ${entries.map((e,i)=>{let ins=e.vehicleId?inspFor(r,e.vehicleId):null;
 return chk(!!e.vehicleId&&!!e.outTime&&e.outOdo!==""&&e.outOdo!=null,"第"+(i+1)+"台车 "+(veh(e.vehicleId)?.plate||"未选车")+" 出库 "+(e.outTime||"—")+" / "+(e.outOdo===""||e.outOdo==null?"—":e.outOdo)+"km")
 +chk(!!ins,"第"+(i+1)+"台车日常点検"+(ins?" 良"+inspOkCount(ins.items)+"/16":" 未做"))}).join("")}
@@ -7356,6 +7373,7 @@ if(prof.is_active===false){await c.auth.signOut();DB_MODE="login";
 DB_LOGIN_ERR="这个账号已停用，请找 Aki。";render();return}
 if(prof.role==="driver"&&!prof.driver_id){await c.auth.signOut();DB_MODE="login";
 DB_LOGIN_ERR="这个司机账号还没绑定司机档案（profiles.driver_id 为空），看不到自己的单，请找 Aki 在账号管理里绑定后再登录。";render();return}
+try{localStorage.removeItem(KEY);localStorage.removeItem(BAK_KEY)}catch(e){} /* 正式登录后清掉本机演示数据，演示段落/订单不再有机会串进正式日报 */
 DB_PROFILE=prof;DB_ACCOUNTS=null;DB_ACCOUNTS_ERR="";_acctErr="";monReset();_readTried={};_noticeSeenLocal=new Set();S.dbNotices=[];S.reads={};S.logs=[];S.uploads=[];S.managers=[];S.lostItems=[];S.complaints=[];S.docEdits={};S.reports={};delete S.selfTest;
 S.settings={ext7:16000,ext10:18000,int7:"",int10:"",driverPay:5000,wageNote:"",etcQuota:0,fuelQuota:0,parkQuota:0,regNo:""}; /* 正式模式不带演示设置残留；默认价随后由settings表覆盖，内部价默认留空 */
 S.invoicePaidMap={};S.invoicePaid=false;DB_SETTINGS_ROWS={};
@@ -7475,7 +7493,8 @@ selfAdded:o.status==="pending_confirmation",pendingDriverId:o.status==="pending_
 actDepart:_hmJST(o.actual_depart_at),actArrive:_hmJST(o.actual_arrive_at),
 driverNote:o.location_note||"",fromActual:"",toActual:"",cashCollected:o.cash_collected==null?"":o.cash_collected,
 events:[...(o.actual_depart_at?[{k:"出发",at:_hmJST(o.actual_depart_at)}]:[]),...(o.actual_arrive_at?[{k:"到达",at:_hmJST(o.actual_arrive_at)}]:[])],history:[{at:(o.created_at||"").slice(0,16).replace("T"," "),who:"数据库",what:"正式数据库订单（变更记录在数据库审计日志）"}]}}
-async function dbLoadAll(){let c=sbClient();if(!c)throw new Error("登录组件没加载出来");
+let _dbLoadGen=0;
+async function dbLoadAll(){let _gen=++_dbLoadGen;let c=sbClient();if(!c)throw new Error("登录组件没加载出来");
 let q=async(t,cols,order)=>{let out=[],from=0;
 for(;;){let query=c.from(t).select(cols).is("deleted_at",null);
 if(order)query=query.order(order[0],{ascending:true}).order(order[1],{ascending:true});
@@ -7489,6 +7508,7 @@ q("documents","*",["created_at","id"])];
 if(S.role!=="driver")jobs.push(q("order_amounts","order_id,external_price,outsourcer_amount,version"));
 if(S.role!=="driver")jobs.push(q("internal_prices","order_id,internal_price,version")); /* Aki/Kiki读内部价,司机不读;数据库internal_prices行级权限须同步放行Kiki、仍拦司机 */
 let res=await Promise.all(jobs);
+if(_gen!==_dbLoadGen)return; /* 已有更新的一次读取在跑，旧结果丢弃，不覆盖新数据 */
 let orders=res[0],drivers=res[1],vehicles=res[2],sources=res[3];
 let amt={},intP={},i=8;
 if(S.role!=="driver"){(res[i++]||[]).forEach(r=>amt[r.order_id]=r)}
@@ -7553,7 +7573,7 @@ r.weather=row.weather==="曇"?"雲":(row.weather||"");
 r.outTime=_hmJST(row.out_at);r.inTime=_hmJST(row.in_at);
 r.outOdo=row.out_odometer==null?"":row.out_odometer;
 r.inOdo=row.in_odometer==null?"":row.in_odometer;
-{let _segs=Array.isArray(row.segments)?row.segments:[];
+{let _segs=row.segments;if(typeof _segs==="string"){try{_segs=JSON.parse(_segs)}catch(e){_segs=[]}}if(!Array.isArray(_segs))_segs=[];r._fromDb=true;
 let _marker=_segs.find(x=>x&&x.kind==="vehicles"&&Array.isArray(x.vehicles));
 r.segs=_segs.filter(x=>!(x&&x.kind==="vehicles"));
 if(_marker)r.vehicles=_marker.vehicles}
@@ -7563,6 +7583,7 @@ let rec={at:_hmJST(row.called_at),doneAt:_hmJST(row.ended_at)||_hmJST(row.called
 alcohol:row.alcohol_present==null?"":row.alcohol_present?"有":"無",
 health:row.health_ok==null?"":row.health_ok?"良好":"不良",
 method:row.method||"",note:row.instruction||row.operation_status||row.note||"",
+alcoholValue:row.alcohol_value==null?"":+row.alcohol_value,executor:row.executor_name||"",
 done:!!row.ended_at};
 if(row.kind==="pre"){r.preCall=rec;if(rec.done)delete r.preCallDraft}
 else{r.postCall=rec;if(rec.done)delete r.postCallDraft}});
@@ -7573,7 +7594,10 @@ repInspections(r)[row.vehicle_id]=_ins;
 if(!r.inspection||r.vehicleId===row.vehicle_id)r.inspection=_ins;
 if(!r.vehicleId)r.vehicleId=row.vehicle_id});
 Object.entries(oldReports).forEach(([k,old])=>{
-if(!reports[k]&&(old.preCallDraft||old.postCallDraft||old.inspDraft))reports[k]=old});
+if(!reports[k]&&(old.preCallDraft||old.postCallDraft||old.inspDraft))
+reports[k]={driverId:old.driverId,date:old.date,outTime:"",inTime:"",outOdo:"",inOdo:"",weather:"",note:"",submitted:false,
+vehicleId:"",segs:[],stops:[],vehicles:[],inspections:{},history:old.history||[],
+preCallDraft:old.preCallDraft,postCallDraft:old.postCallDraft,inspDraft:old.inspDraft}}); /* 本机草稿只保留点呼/点检草稿，旧段落/备注绝不带进正式模式冒充数据库日报 */
 S.reports=reports;
 await dbLoadExtras(c);
 /* 已读 order_reads：订单卡/监控页共用；读失败管理端红字明说，不装成全员未读 */
@@ -7707,6 +7731,8 @@ called_at:dbTs(date,rec.at),ended_at:dbTs(date,rec.doneAt||rec.at),
 method:rec.method||null,alcohol_detector_used:true,
 alcohol_present:rec.alcohol==="有"?true:rec.alcohol==="無"?false:null,
 health_ok:String(rec.health||"").includes("不良")?false:String(rec.health||"").includes("良好")?true:null,
+alcohol_value:rec.alcoholValue===""||rec.alcoholValue==null?null:+rec.alcoholValue,
+executor_name:rec.executor||null,
 inspection_done:which==="pre"?(r&&r.inspection?true:null):null};
 if(which==="pre")f.instruction=rec.note||null;else f.operation_status=rec.note||null;
 return dbUpsertRow("point_calls",{driver_id:driverId,call_date:date,kind:which},f)}
@@ -7894,7 +7920,7 @@ r.history=r.history||[];r.history.push({at:nowStr(),who:drv(S.driverId)?.name||"
 what:label+"结束·保存（点呼"+rec.at+" 酒気"+rec.alcohol+" 終了"+rec.doneAt+"）"});
 draftMark(r);log(label+"结束·保存 酒精"+rec.alcohol+" 終了"+rec.doneAt);
 u.flash=rec.alcohol==="有"?"🔴 "+label+"酒気有！不能出车。已写入数据库，管理端日报检查会标红，请立刻联系Aki。"
-:"✔ "+label+"已结束并写入数据库、读回确认 · 完成时间 "+rec.doneAt+"（点呼時刻 "+rec.at+" · 酒気"+rec.alcohol+"）";
+:"✔ "+label+"已保存并写入数据库、读回确认（点呼 "+rec.at+" · 酒気"+rec.alcohol+(rec.alcoholValue!==""&&rec.alcoholValue!=null?" "+rec.alcoholValue+"mg/L":"")+"）";
 try{await dbSaveReport(r,false)}catch(e){u.flash+="（⚠日报出库/归库时间写入失败："+dbErrMsg(e)+"）"}
 /* 先推进到出库步再读回渲染，只渲染一次：旧版先按点呼步渲染（按钮又显示「进入出库」）再跳出库，出库看起来出现两次 */
 if(fromWiz){u.tab="daily";u.step=1}else u.tab="today";
@@ -8007,11 +8033,11 @@ closeModal()},
 "✔ 日报已保存并写入数据库、读回确认（变更记录在数据库审计日志）")}
 function dbEditCall(driverId,date,r,f){
 dbWriteRun("编辑点呼",async()=>{
-let jobs=[["pre",f.get("preAt"),f.get("preAlc"),f.get("method"),f.get("health"),f.get("preNote"),r.preCall],
-["post",f.get("postAt"),f.get("postAlc"),f.get("postMethod"),f.get("postHealth"),f.get("postNote"),r.postCall]];
-for(let [which,at,alc,method,health,note,old] of jobs){
+let jobs=[["pre",f.get("preAt"),f.get("preAlc"),f.get("method"),f.get("health"),f.get("preNote"),r.preCall,f.get("preAlcVal"),f.get("preExecutor")],
+["post",f.get("postAt"),f.get("postAlc"),f.get("postMethod"),f.get("postHealth"),f.get("postNote"),r.postCall,f.get("postAlcVal"),f.get("postExecutor")]];
+for(let [which,at,alc,method,health,note,old,alcVal,executor] of jobs){
 if(at){await dbSaveCall(driverId,date,which,
-{at,alcohol:alc,method,health,note:note||"",done:true,doneAt:old?.doneAt||at},r)}
+{at,alcohol:alc,method,health,note:note||"",alcoholValue:alcVal===""||alcVal==null?"":+alcVal,executor:executor||"",done:true,doneAt:old?.doneAt||at},r)}
 else if(old){let c=sbClient();
 let ex=await c.from("point_calls").select("id,version").is("deleted_at",null)
 .eq("driver_id",driverId).eq("call_date",date).eq("kind",which).maybeSingle();
