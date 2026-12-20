@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.21.2">
+<meta name="am-app-version" content="2026.12.21.3">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -379,7 +379,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.21.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.21.3"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -723,7 +723,7 @@ showSaveWarn(true,"⚠ 另一窗口更新了数据。你正在填写，暂未同
 toast("⚠ 另一窗口更新了数据，暂未同步（防覆盖你正在填的内容）");return}
 S=p.data;normalize();_lastSavedRaw=e.newValue;render();toast("已同步另一窗口的更新")}
 window.addEventListener("storage",onStorageSync);
-document.addEventListener("input",e=>{if(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))_dirtyInput=true},true);
+document.addEventListener("input",e=>{if(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){_dirtyInput=true;_lastInputAt=Date.now()}},true);
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
 document.addEventListener("keydown",e=>{if(!$("#modal").classList.contains("open"))return;
 if(e.key==="Escape"){closeModal();return}
@@ -2580,6 +2580,7 @@ if((r.segs||[]).length)legs=r.segs.filter(_segMine).map(sg=>{let o=sg.orderId?or
 return{kind:sg.kind,departAt:sg.departAt||"",departPlace:sg.departPlace||sg.from||"",
 arriveAt:sg.arriveAt||"",arrivePlace:sg.arrivePlace||sg.to||"",pax:o&&o.status!=="已取消"?o.pax:"",order:o, /* 已取消单人数不进日报合计 */
 restMin:sg.kind==="rest"&&sg.arriveAt?minsBetween(sg.departAt,sg.arriveAt):null}});
+else if(r._fromDb)legs=[]; /* 数据库日报无段显示空，不拼假段 */
 else legs=os.filter(o=>!entry||!o.vehicleId?entryIdx===0||!entry:o.vehicleId===entry.vehicleId).map(o=>{let dep=o.events.find(e=>e.k==="出发"),arr=o.events.find(e=>e.k==="到达");
 return{kind:"run",departAt:dep?dep.at:(o.startTime||o.time||""),departPlace:o.from||"",
 arriveAt:arr?arr.at:"",arrivePlace:o.to||"",pax:o.pax,order:o,restMin:null}});
@@ -7414,6 +7415,7 @@ S.invoicePaidMap={};S.invoicePaid=false;DB_SETTINGS_ROWS={};
 S.role=prof.role==="aki"?"admin":prof.role==="kiki"?"kiki":"driver";
 if(prof.driver_id)S.driverId=prof.driver_id;
 await dbLoadAll();
+try{localStorage.removeItem(KEY);localStorage.removeItem(BAK_KEY)}catch(e){} /* 正式登录清本机演示数据防串段 */
 DB_MODE="db";S.tab="home";if(S.role==="driver")restoreDrvUI(); /* 刷新/重开恢复同日向导步骤，不回跳点呼「进入出库」 */_lastAutoRefresh=Date.now();
 render();toast("已登录："+(prof.display_name||prof.username)+"，数据已从数据库读取");
 if(_segRetry.length)flushSegRetry(); /* 会话失效/断网时没写进库的打卡，重新登录后自动补写，不用司机重打 */
@@ -7439,10 +7441,10 @@ finally{_dbBusy=false}}
    保持滚动位置不跳顶；弹窗开着/正在输入/有未提交改动/手指正摸着屏幕（下拉中）/打卡重试未写完时推迟，
    等空闲了再刷；15秒内多次回前台只刷一次；数据没变化不重渲染、不闪屏。表单草稿本就自动存本机，
    刷新前再存一次司机草稿，读回时日报草稿也保留（dbLoadAll），不覆盖正在填的内容。 */
-let _lastAutoRefresh=0,_autoPending=false,_autoTimer=null,_touching=false,_lastTouchEnd=0,_manualLogout=false,_authHooked=false;
+let _lastAutoRefresh=0,_autoPending=false,_autoTimer=null,_touching=false,_lastTouchEnd=0,_manualLogout=false,_authHooked=false,_lastInputAt=0;
 function canAutoRefresh(){if(DB_MODE!=="db"||!DB_PROFILE||document.hidden||_dbBusy)return false;
 if($("#modal")&&$("#modal").classList.contains("open"))return false;
-if(_dirtyInput||_touching||Date.now()-_lastTouchEnd<800)return false;
+if((_dirtyInput&&Date.now()-_lastInputAt<60000)||_touching||Date.now()-_lastTouchEnd<800)return false; /* 输入60秒内不刷防打断；正式模式_dirtyInput永不复位，不限时自动刷新永久停摆 */
 let ae=document.activeElement;
 if(ae&&(/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)||ae.isContentEditable))return false;
 if(_segRetry.length)return false; /* 断网打卡还没写进库，先不读回覆盖本页打卡状态 */
@@ -7637,7 +7639,8 @@ selfAdded:o.status==="pending_confirmation",pendingDriverId:o.status==="pending_
 actDepart:_hmJST(o.actual_depart_at),actArrive:_hmJST(o.actual_arrive_at),
 driverNote:o.location_note||"",fromActual:"",toActual:"",cashCollected:o.cash_collected==null?"":o.cash_collected,
 events:[...(o.actual_depart_at?[{k:"出发",at:_hmJST(o.actual_depart_at)}]:[]),...(o.actual_arrive_at?[{k:"到达",at:_hmJST(o.actual_arrive_at)}]:[])],history:[{at:(o.created_at||"").slice(0,16).replace("T"," "),who:"数据库",what:"正式数据库订单（变更记录在数据库审计日志）"}]}}
-async function dbLoadAll(){let c=sbClient();if(!c)throw new Error("登录组件没加载出来");
+let _dbLoadGen=0;
+async function dbLoadAll(){let _gen=++_dbLoadGen;let c=sbClient();if(!c)throw new Error("登录组件没加载出来");
 let q=async(t,cols,order)=>{let out=[],from=0;
 for(;;){let query=c.from(t).select(cols).is("deleted_at",null);
 if(order)query=query.order(order[0],{ascending:true}).order(order[1],{ascending:true});
@@ -7646,11 +7649,11 @@ if(error)throw new Error("读取 "+t+" 失败："+dbErrMsg(error));
 out.push(...(data||[]));if(!data||data.length<1000)break;from+=1000}
 return out};
 let jobs=[q("orders","*",["service_date","service_time"]),q("drivers","*"),q("vehicles","*"),q("sources","*",["sort_order","name"]),
-q("daily_reports","*",["report_date","driver_id"]),q("point_calls","*",["call_date","driver_id"]),q("inspections","*",["inspection_date","driver_id"]),
+q("daily_reports","*",["report_date","updated_at"]),q("point_calls","*",["call_date","driver_id"]),q("inspections","*",["inspection_date","driver_id"]),
 q("documents","*",["created_at","id"])];
 if(S.role!=="driver")jobs.push(q("order_amounts","order_id,external_price,outsourcer_amount,version"));
 if(S.role!=="driver")jobs.push(q("internal_prices","order_id,internal_price,version")); /* Aki/Kiki读内部价,司机不读;数据库internal_prices行级权限须同步放行Kiki、仍拦司机 */
-let res=await Promise.all(jobs);
+let res=await Promise.all(jobs);if(_gen!==_dbLoadGen)return; /* 旧读取丢弃不覆盖新数据 */
 let orders=res[0],drivers=res[1],vehicles=res[2],sources=res[3];
 let amt={},intP={},i=8;
 if(S.role!=="driver"){(res[i++]||[]).forEach(r=>amt[r.order_id]=r)}
@@ -7715,7 +7718,7 @@ r.weather=row.weather==="曇"?"雲":(row.weather||"");
 r.outTime=_hmJST(row.out_at);r.inTime=_hmJST(row.in_at);
 r.outOdo=row.out_odometer==null?"":row.out_odometer;
 r.inOdo=row.in_odometer==null?"":row.in_odometer;
-{let _segs=Array.isArray(row.segments)?row.segments:[];
+{let _segs=row.segments;if(typeof _segs==="string"){try{_segs=JSON.parse(_segs)}catch(e){_segs=[]}}if(!Array.isArray(_segs))_segs=[];r._fromDb=true;
 let _marker=_segs.find(x=>x&&x.kind==="vehicles"&&Array.isArray(x.vehicles));
 r.segs=_segs.filter(x=>!(x&&x.kind==="vehicles"));
 if(_marker)r.vehicles=_marker.vehicles}
@@ -7736,9 +7739,9 @@ repInspections(r)[row.vehicle_id]=_ins;
 if(!r.inspection||r.vehicleId===row.vehicle_id)r.inspection=_ins;
 if(!r.vehicleId)r.vehicleId=row.vehicle_id});
 Object.entries(oldReports).forEach(([k,old])=>{
-if(!reports[k]&&(old.preCallDraft||old.postCallDraft||old.inspDraft))reports[k]=old});
-S.reports=reports;
-await dbLoadExtras(c);
+if(!reports[k]&&(old.preCallDraft||old.postCallDraft||old.inspDraft))reports[k]={driverId:old.driverId,date:old.date,outTime:"",inTime:"",outOdo:"",inOdo:"",weather:"",note:"",submitted:false,vehicleId:"",segs:[],stops:[],vehicles:[],inspections:{},history:old.history||[],preCallDraft:old.preCallDraft,postCallDraft:old.postCallDraft,inspDraft:old.inspDraft}}); /* 草稿只留点呼/点检，旧段落备注不带进正式模式 */
+if(_gen!==_dbLoadGen)return;S.reports=reports;
+await dbLoadExtras(c);if(_gen!==_dbLoadGen)return;
 /* 已读 order_reads：订单卡/监控页共用；读失败管理端红字明说，不装成全员未读 */
 try{applyReads(await dbReadAllSoft("order_reads"));MON.readsErr=""}
 catch(e){MON.readsErr="order_reads 读取失败："+dbErrMsg(e);
