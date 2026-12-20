@@ -1976,7 +1976,7 @@ $("#deForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),change
 /* 先全校验再改数据：校验失败说「未保存」就真的一字不改（旧版先改字段再校验，失败后改动留在内存、下次保存被带出去） */
 let cashRaw=String(f.get("cash")??"").trim(),cash=cashRaw===""?o.cash:+cashRaw;
 if(!isFinite(cash)||cash<0||cash>100000000){toast("收现金不能是负数或超1亿，未保存");return}if(amtOverDb(cash)){toast("🔴 收现金超1000万，数据库会拦截，未保存");return}
-if(f.get("actDepart")&&f.get("actArrive")&&minsBetween(f.get("actDepart"),f.get("actArrive"))>16*60){toast("实际到达与出发对不上（超过16小时），请核对时刻，未保存");return}
+if(f.get("actDepart")&&f.get("actArrive")&&minsBetween(f.get("actDepart"),f.get("actArrive"))>16*60){toast("提醒：实际到达与出发超过16小时，已按填写保存")}
 if(DB_MODE==="db"){dbDriverEditOrder(o,f,cash);return}
 [["actDepart","实际出发"],["actArrive","实际到达"],["fromActual","实际上车点"],["toActual","实际下车点"],["driverNote","司机备注"]].forEach(([k,label])=>{let v=f.get(k);if(String(o[k]||"")!==String(v)){changes.push(label+"："+(o[k]||"空")+"→"+(v||"空"));o[k]=v}});
 if(String(o.cash)!==String(cash)){changes.push("收现金："+yen(o.cash)+"→"+yen(cash));o.cash=cash}
@@ -3294,8 +3294,8 @@ health:($("#cf-"+which+"-health")||{}).value||"良好",method:($("#cf-"+which+"-
 note:($("#cf-"+which+"-note")||{}).value||""};
 if(!rec.at){u.callErr={which,msg:"请先填点呼時刻，再点「点呼结束·保存」。"};save();render();return false}
 if(!rec.alcohol){u.callErr={which,msg:"请先选「検知器使用・酒気 無」或「酒気 有」，再点「点呼结束·保存」。没选不算点呼完成。"};save();render();return false}
-if(r.date===today()&&rec.at>nowHM()){u.callErr={which,msg:"点呼時刻 "+rec.at+" 还没到（现在 "+nowHM()+"），不能提前记点呼。"};save();render();return false}
-if(which==="post"&&r.preCall&&minsBetween(r.preCall.at,rec.at)>16*60){u.callErr={which,msg:"業務後点呼 "+rec.at+" 与業務前点呼 "+r.preCall.at+" 对不上（跨午夜夜班不算错），请核对时刻。"};save();render();return false}
+if(r.date===today()&&rec.at>nowHM()){toast("提醒：点呼時刻还没到，已按填写保存")}
+if(which==="post"&&r.preCall&&minsBetween(r.preCall.at,rec.at)>16*60){toast("提醒：業務後点呼与業務前点呼超过16小时，已按填写保存")}
 if(DB_MODE==="db"){dbFinishCall(which,rec,r,fromWiz,label);return false}
 u.callErr=null;
 rec.done=true;rec.doneAt=r.date===today()?nowHM():rec.at; /* 补填昨天的点呼，结束时刻记点呼时刻本身，不冒充今天 */
@@ -3612,8 +3612,8 @@ $("#segForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);
 if(!f.get("departAt")){toast("出发时间必填，不能清空（订单状态靠它同步）");return}
 let _dep=f.get("departAt"),_arr=f.get("arriveAt"),_now=nowHM();
 let _crossMid=_arr&&_arr<_dep&&_arr<=_now; /* 昨晚23:50出发今晨00:20到达，今晨改段不算未来 */
-if(r.date===today()&&((_dep>_now&&!_crossMid)||(_arr&&_arr>_now&&_arr>=_dep))){toast("出发/到达时间还没到（现在"+_now+"），不能把段改到未来，未保存");return}
-if(f.get("arriveAt")&&minsBetween(f.get("departAt"),f.get("arriveAt"))>16*60){toast("到达与出发对不上（超过16小时，跨午夜不算错），请核对时刻");return}
+if(r.date===today()&&((_dep>_now&&!_crossMid)||(_arr&&_arr>_now&&_arr>=_dep))){toast("提醒：出发/到达时间还没到，已按填写保存")}
+if(f.get("arriveAt")&&minsBetween(f.get("departAt"),f.get("arriveAt"))>16*60){toast("提醒：到达与出发超过16小时，已按填写保存")}
 let _oldOid=s.orderId,_newOid=f.get("orderId")||"";
 if(_newOid&&!myOrders(r.date).some(o=>o.id===_newOid)&&_newOid!==_oldOid){toast("只能绑到自己该日期的订单，未保存");return}
 ["kind","label","departAt","arriveAt","departPlace","arrivePlace","vehicleId"].forEach(k=>s[k]=f.get(k));
@@ -3679,8 +3679,8 @@ openModal(`<h3>补录一段 · ${r.date}${r.date!==today()?"（补填）":""}</h
 $("#segAddForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);
 let dep=f.get("departAt"),arr=f.get("arriveAt");
 if(!dep){toast("出发时间必填");return}
-if(r.date===today()&&dep>nowHM()){toast("出发时间还没到（现在"+nowHM()+"），不能补录到未来");return}
-if(arr&&minsBetween(dep,arr)>16*60){toast("到达与出发对不上（超过16小时，跨午夜不算错），请核对时刻");return}
+if(r.date===today()&&dep>nowHM()){toast("提醒：出发时间还没到，已按填写保存")}
+if(arr&&minsBetween(dep,arr)>16*60){toast("提醒：到达与出发超过16小时，已按填写保存")}
 let oid=f.get("orderId")||"",o=oid?ord(oid):null;
 if(oid&&(!o||o.driverId!==S.driverId||o.date!==r.date)){toast("只能绑到自己该日期的订单，未保存");return}
 let _leg=o&&f.get("kind")!=="rest"?nextLegOf(o,r):null;
