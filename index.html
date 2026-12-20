@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.21.1">
+<meta name="am-app-version" content="2026.12.21.2">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -379,7 +379,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.21.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.21.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -2529,16 +2529,20 @@ openModal(`<h3>编辑点呼 ${esc(drv(driverId).name)} ${date}（输入界面，
 <label>归库方法<input name="postMethod" value="${esc(r.postCall?.method||"")}" placeholder="対面/電話など"></label>
 <label>归库健康<input name="postHealth" value="${esc(r.postCall?.health||"")}" placeholder="良好/不良"></label>
 <label>指示事項（出车前）<input name="preNote" value="${esc(r.preCall?.note||"")}"></label>
-<label>自動車・道路・運行の状況（归库）<input name="postNote" value="${esc(r.postCall?.note||"")}" placeholder="例：異常なし"></label></div>
+<label>自動車・道路・運行の状況（归库）<input name="postNote" value="${esc(r.postCall?.note||"")}" placeholder="例：異常なし"></label>
+<label>出车前酒精数值mg/L<input name="preAlcVal" type="number" step="0.01" min="0" value="${esc(r.preCall?.alcoholValue??0)}"></label>
+<label>归库酒精数值mg/L<input name="postAlcVal" type="number" step="0.01" min="0" value="${esc(r.postCall?.alcoholValue??0)}"></label>
+<label>运行管理者（出车前）<input name="preExecutor" value="${esc(r.preCall?.executor||"相川智秋")}"></label>
+<label>运行管理者（归库）<input name="postExecutor" value="${esc(r.postCall?.executor||"相川智秋")}"></label></div>
 <p><button type="submit">保存（留变更记录）</button></p></form>`);
 $("#ecForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);
 if(f.get("preAt")&&!f.get("preAlc")){toast("出车前酒精必须明选「無」或「有」，不能默认");return}
 if(f.get("postAt")&&!f.get("postAlc")){toast("归库酒精必须明选「無」或「有」，不能默认");return}
 if(DB_MODE==="db"){dbEditCall(driverId,date,r,f);return}
 let before=JSON.stringify([r.preCall,r.postCall]);
-if(f.get("preAt")){r.preCall={at:f.get("preAt"),alcohol:f.get("preAlc"),method:f.get("method"),health:f.get("health"),note:f.get("preNote")||"",done:true,doneAt:r.preCall?.doneAt||f.get("preAt")};delete r.preCallDraft} /* 指示事項随编辑保留，不被清空后在表格里冒充无指示 */
+if(f.get("preAt")){r.preCall={at:f.get("preAt"),alcohol:f.get("preAlc"),method:f.get("method"),health:f.get("health"),note:f.get("preNote")||"",alcoholValue:f.get("preAlcVal")===""?0:+f.get("preAlcVal"),executor:f.get("preExecutor")||"相川智秋",done:true,doneAt:r.preCall?.doneAt||f.get("preAt")};delete r.preCallDraft} /* 指示事項随编辑保留，不被清空后在表格里冒充无指示 */
 else if(r.preCall){delete r.preCall;delete r.preCallDraft} /* 清空时刻=删掉误记点呼，不再删不掉 */
-if(f.get("postAt")){r.postCall={at:f.get("postAt"),alcohol:f.get("postAlc"),method:f.get("postMethod"),health:f.get("postHealth"),note:f.get("postNote")||"",done:true,doneAt:r.postCall?.doneAt||f.get("postAt")};delete r.postCallDraft}
+if(f.get("postAt")){r.postCall={at:f.get("postAt"),alcohol:f.get("postAlc"),method:f.get("postMethod"),health:f.get("postHealth"),note:f.get("postNote")||"",alcoholValue:f.get("postAlcVal")===""?0:+f.get("postAlcVal"),executor:f.get("postExecutor")||"相川智秋",done:true,doneAt:r.postCall?.doneAt||f.get("postAt")};delete r.postCallDraft}
 else if(r.postCall){delete r.postCall;delete r.postCallDraft}
 r.history.push({at:nowStr(),who:S.role==="admin"?"Aki":"Kiki",what:"编辑点呼记录（原："+before+"）"});
 log("编辑点呼 "+date);save();closeModal();render();toast("点呼已保存并留变更记录")}}
@@ -2653,14 +2657,14 @@ let pre=r.preCall,post=r.postCall;
 let _insList=Object.values(repInspections(r));
 let insp=_insList.length?_insList.map(x=>(veh(x.vehicleId)?.plate||"")+" "+(x.at?esc(x.at)+" ":"")+inspOkCount(x.items)+"/16項目正常").join("／"):"未記録";
 let rows=[
-["点呼執行者名",esc((S.managers&&S.managers[0]&&S.managers[0].name)||"運行管理者"),esc((S.managers&&S.managers[0]&&S.managers[0].name)||"運行管理者")], /* 执行者用管理者档案姓名,不写死演示名 */
+["点呼執行者名（運行管理者）",esc(pre?.executor||"相川智秋"),esc(post?.executor||"相川智秋")], /* 执行者用管理者档案姓名,不写死演示名 */
 ["運転者名",esc(d.name),esc(d.name)],
 ["自動車登録番号",esc(plate),esc(plate)],
 ["点呼日時",pre?jpDT(date,pre.at):"未記録（未終了）",post?jpDT(date,post.at):"未記録（未終了）"],
 ["点呼終了時刻（保存・確認）",pre?esc(pre.doneAt||pre.at)+"　終了":"未終了",post?esc(post.doneAt||post.at)+"　終了":"未終了"],
 ["点呼方法（アルコール検知器の使用の有無／非対面の場合は具体的方法）",
 pre?(pre.method?esc(pre.method)+"・検知器使用 有":"—（未記録）"):"—",post?(post.method?esc(post.method)+"・検知器使用 有":"—（未記録）"):"—"],
-["酒気帯びの有無",pre?esc(pre.alcohol):"—",post?esc(post.alcohol):"—"],
+["酒気帯びの有無（検知器数値）",pre?esc(pre.alcohol)+"（"+esc(pre.alcoholValue??0)+" mg/L）":"—",post?esc(post.alcohol)+"（"+esc(post.alcoholValue??0)+" mg/L）":"—"],
 ["運転者の疾病、疲労、睡眠不足等の状況",pre?esc(pre.health||"—（未記録）"):"—",post?esc(post.health||"—（未記録）"):"—"],
 ["日常点検の状況",insp,"—"],
 ["指示事項",pre?(pre.note?esc(pre.note):"—（未記録）"):"—","—"],
@@ -3270,6 +3274,8 @@ ${["対面","電話","ビデオ通話"].map(m=>`<option ${c&&c.method&&c.method.
 <label>健康状態<select id="cf-${which}-health" onchange="saveCall('${which}')">
 ${["良好","不良"].map(m=>`<option ${c&&c.health&&c.health.includes(m)?"selected":""}>${m}</option>`).join("")}</select></label>
 <label>${which==="pre"?"指示事項":"自動車・道路・運行の状況"}<input id="cf-${which}-note" value="${esc(c?.note||"")}" placeholder="${which==="pre"?"例：安全運転・指示書携行":"例：異常なし"}" onchange="saveCall('${which}')"></label>
+<label>酒精数值（mg/L，检测器显示）<input id="cf-${which}-alcval" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(c?.alcoholValue??0)}" onchange="saveCall('${which}')"></label>
+<label>运行管理者（点呼執行者）<input id="cf-${which}-executor" value="${esc(c?.executor||"相川智秋")}" onchange="saveCall('${which}')"></label>
 </div>
 <label>アルコール検知器の使用・酒気の有無（必选）</label>
 <div class="insp-btns" style="grid-template-columns:1fr 1fr">
@@ -3286,7 +3292,9 @@ let rec={at:($("#cf-"+which+"-at")||{}).value||old?.at||(r.date===today()?nowHM(
 alcohol:alcohol||old?.alcohol||"",
 health:($("#cf-"+which+"-health")||{}).value||old?.health||"良好",
 method:($("#cf-"+which+"-method")||{}).value||old?.method||"対面",
-note:($("#cf-"+which+"-note")||{}).value??old?.note??"",done:false};
+note:($("#cf-"+which+"-note")||{}).value??old?.note??"",
+alcoholValue:(()=>{let v=($("#cf-"+which+"-alcval")||{}).value;return v===undefined||v===""?(old?.alcoholValue??0):Math.max(0,+v||0)})(),
+executor:($("#cf-"+which+"-executor")||{}).value||old?.executor||"相川智秋",done:false};
 if(which==="pre"){r.preCallDraft=rec;delete r.preCall}else{r.postCallDraft=rec;delete r.postCall}
 draftMark(r);drvDraftSave(r);drvUI().callErr=null;save();render()}
 function setCallAlcohol(which,v){saveCall(which,v)}
@@ -3296,7 +3304,12 @@ let label=which==="pre"?"業務前点呼":"業務後点呼";
 if(done&&!draft){if(fromWiz){u.step=1;save();render();window.scrollTo(0,0)}else drvGo("today");return true}
 let rec=draft||{at:($("#cf-"+which+"-at")||{}).value||(r.date===today()?nowHM():""),alcohol:"",
 health:($("#cf-"+which+"-health")||{}).value||"良好",method:($("#cf-"+which+"-method")||{}).value||"対面",
-note:($("#cf-"+which+"-note")||{}).value||""};
+note:($("#cf-"+which+"-note")||{}).value||"",
+alcoholValue:(()=>{let v=($("#cf-"+which+"-alcval")||{}).value;return v===undefined||v===""?0:Math.max(0,+v||0)})(),
+executor:($("#cf-"+which+"-executor")||{}).value||"相川智秋"};
+if(rec.alcoholValue==null||rec.alcoholValue==="")rec.alcoholValue=0;
+if(!rec.executor)rec.executor="相川智秋";
+if(+rec.alcoholValue>0)rec.alcohol="有";
 if(!rec.at){u.callErr={which,msg:"请先填点呼時刻，再点「点呼结束·保存」。"};save();render();return false}
 if(!rec.alcohol){u.callErr={which,msg:"请先选「検知器使用・酒気 無」或「酒気 有」，再点「点呼结束·保存」。没选不算点呼完成。"};save();render();return false}
 if(r.date===today()&&rec.at>nowHM()){u.callErr={which,msg:"点呼時刻 "+rec.at+" 还没到（现在 "+nowHM()+"），不能提前记点呼。"};save();render();return false}
@@ -7712,6 +7725,7 @@ let rec={at:_hmJST(row.called_at),doneAt:_hmJST(row.ended_at)||_hmJST(row.called
 alcohol:row.alcohol_present==null?"":row.alcohol_present?"有":"無",
 health:row.health_ok==null?"":row.health_ok?"良好":"不良",
 method:row.method||"",note:row.instruction||row.operation_status||row.note||"",
+alcoholValue:row.alcohol_value==null?0:+row.alcohol_value,executor:row.executor_name||"相川智秋",
 done:!!row.ended_at};
 if(row.kind==="pre"){r.preCall=rec;if(rec.done)delete r.preCallDraft}
 else{r.postCall=rec;if(rec.done)delete r.postCallDraft}});
@@ -7856,6 +7870,8 @@ called_at:dbTs(date,rec.at),ended_at:dbTs(date,rec.doneAt||rec.at),
 method:rec.method||null,alcohol_detector_used:true,
 alcohol_present:rec.alcohol==="有"?true:rec.alcohol==="無"?false:null,
 health_ok:String(rec.health||"").includes("不良")?false:String(rec.health||"").includes("良好")?true:null,
+alcohol_value:rec.alcoholValue===""||rec.alcoholValue==null?0:+rec.alcoholValue,
+executor_name:rec.executor||"相川智秋",
 inspection_done:which==="pre"?(r&&r.inspection?true:null):null};
 if(which==="pre")f.instruction=rec.note||null;else f.operation_status=rec.note||null;
 return dbUpsertRow("point_calls",{driver_id:driverId,call_date:date,kind:which},f)}
@@ -8156,11 +8172,11 @@ closeModal()},
 "✔ 日报已保存并写入数据库、读回确认（变更记录在数据库审计日志）")}
 function dbEditCall(driverId,date,r,f){
 dbWriteRun("编辑点呼",async()=>{
-let jobs=[["pre",f.get("preAt"),f.get("preAlc"),f.get("method"),f.get("health"),f.get("preNote"),r.preCall],
-["post",f.get("postAt"),f.get("postAlc"),f.get("postMethod"),f.get("postHealth"),f.get("postNote"),r.postCall]];
-for(let [which,at,alc,method,health,note,old] of jobs){
+let jobs=[["pre",f.get("preAt"),f.get("preAlc"),f.get("method"),f.get("health"),f.get("preNote"),r.preCall,f.get("preAlcVal"),f.get("preExecutor")],
+["post",f.get("postAt"),f.get("postAlc"),f.get("postMethod"),f.get("postHealth"),f.get("postNote"),r.postCall,f.get("postAlcVal"),f.get("postExecutor")]];
+for(let [which,at,alc,method,health,note,old,alcVal,executor] of jobs){
 if(at){await dbSaveCall(driverId,date,which,
-{at,alcohol:alc,method,health,note:note||"",done:true,doneAt:old?.doneAt||at},r)}
+{at,alcohol:alc,method,health,note:note||"",alcoholValue:alcVal===""||alcVal==null?0:+alcVal,executor:executor||"相川智秋",done:true,doneAt:old?.doneAt||at},r)}
 else if(old){let c=sbClient();
 let ex=await c.from("point_calls").select("id,version").is("deleted_at",null)
 .eq("driver_id",driverId).eq("call_date",date).eq("kind",which).maybeSingle();
