@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.21.12">
+<meta name="am-app-version" content="2026.12.21.13">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -351,6 +351,14 @@ button.aj.on{background:linear-gradient(135deg,rgba(3,105,161,.95),rgba(29,78,21
 .pendacts{display:flex;gap:6px;margin-top:7px}.pendacts button{flex:1;min-height:38px;padding:4px 2px;font-size:13px;white-space:normal}
 .pendmore{margin-top:4px}.pendmore summary{padding:6px 0;min-height:32px;font-size:13px}
 .penddetail{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+
+/* 分组颜色区分:不同司机/外包/代号不同色,分组间分隔线,卡片边框加深 */
+.pendcard{border:2px solid rgba(30,70,45,.35);box-shadow:0 2px 8px rgba(60,90,70,.16)}
+html:not([data-theme="light"]) .pendcard{border-color:rgba(255,255,255,.32)}
+.gsec{border-top:4px solid var(--gc,#166534);margin-top:18px;padding-top:2px}
+.gsec>h3{color:var(--gc,#166534);border-bottom:2px dashed var(--gc,#166534);padding-bottom:5px}
+.gsec .pendcard{border-color:var(--gc,#166534);border-left:8px solid var(--gc,#166534);background:color-mix(in srgb,var(--gc,#166534) 7%,var(--card2))}
+.g0{--gc:#166534}.g1{--gc:#b45309}.g2{--gc:#1d4ed8}.g3{--gc:#be123c}.g4{--gc:#6d28d9}.g5{--gc:#0f766e}.g6{--gc:#a21caf}.g7{--gc:#92400e}
 </style></head><body>
 <header><div class="row"><h1>AM国際交通 新车队系统</h1><span class="badge" id="modeBadge">正在确认登录…</span><span class="sp"></span>
 <span id="acctInfo" class="muted"></span>
@@ -411,7 +419,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.21.12"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.21.13"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -977,7 +985,7 @@ let os=S.orders.filter(o=>(o.status==="待确认"||(o.status==="待分配"&&!/^[
 let shownP=capSlice("pending"+(sel||"all"),os);
 let groupsP=[];shownP.forEach(o=>{let g=groupsP[groupsP.length-1];if(!g||g.date!==o.date)groupsP.push(g={date:o.date,os:[]});g.os.push(o)});
 h+=capNote("pending"+(sel||"all"),os.length,shownP.length)+(groupsP.map(g=>{let c10=g.os.filter(o=>o.seats===10),c7=g.os.filter(o=>o.seats===7),cO=g.os.filter(o=>o.seats!==10&&o.seats!==7);
-return `<h3 style="margin:12px 0 7px">${esc(orderDateLabel(g.date))} · ${os.filter(x=>x.date===g.date).length}单待分配</h3><div class="grid2"><div><h3>10座（${c10.length}单）</h3><div class="pendlist">${c10.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div><div><h3>7座（${c7.length}单）</h3><div class="pendlist">${c7.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div></div>${cO.length?`<h3>其他座数（${cO.length}单，别漏派）</h3><div class="pendlist">${cO.map(o=>pendingCard(o)).join("")}</div>`:""}`}).join("")||`<p class="grn">${sel?esc(orderDateLabel(sel)):""} 待分配全部分完了${codedN?"（已预排 "+codedN+"单在「已分配」栏）":""}${sel?"，点上面「全部日期」看全部日期":""}</p>`)}
+return `<h3 style="margin:12px 0 7px">${esc(orderDateLabel(g.date))} · ${os.filter(x=>x.date===g.date).length}单待分配</h3><div class="grid2"><div class="gsec g2"><h3>10座（${c10.length}单）</h3><div class="pendlist">${c10.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div><div class="gsec g1"><h3>7座（${c7.length}单）</h3><div class="pendlist">${c7.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div></div>${cO.length?`<div class="gsec g3"><h3>其他座数（${cO.length}单，别漏派）</h3><div class="pendlist">${cO.map(o=>pendingCard(o)).join("")}</div>`:""}`}).join("")||`<p class="grn">${sel?esc(orderDateLabel(sel)):""} 待分配全部分完了${codedN?"（已预排 "+codedN+"单在「已分配」栏）":""}${sel?"，点上面「全部日期」看全部日期":""}</p>`)}
 else if(S.orderTab==="assigned"){let allA=S.orders.filter(o=>(["已分配","运行中","已外包"].includes(o.status)||(o.status==="待分配"&&/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* A–J预排单也进已分配栏按代号分组，不只显示派了真司机的（Aki 2026-12-21） */
 let codedA=allA.filter(o=>o.status==="待分配"),realA=allA.filter(o=>o.status!=="待分配");
 let shownC=capSlice("assignedCode"+(sel||"all"),codedA,120),shownA=capSlice("assigned"+(sel||"all"),realA,120),groups={};shownA.forEach(o=>{let k=o.status==="已外包"?("外包 "+(o.outsource||"未定")):(drv(o.driverId)?.name||"未定");(groups[k]=groups[k]||[]).push(o)});
@@ -985,9 +993,9 @@ let codeGroups="ABCDEFGHIJ".split("").map(c=>[c,shownC.filter(o=>o.code===c)]).f
 h+=(sel?`<h3 style="margin:10px 0 8px">${esc(orderDateLabel(sel))} 已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`:`<h3 style="margin:10px 0 8px">已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`)
 +(S.role==="admin"&&allA.length?asgSelBar(allA.map(o=>o.id)):"")
 +capNote("assignedCode"+(sel||"all"),codedA.length,shownC.length)
-+(codeGroups.map(([c,os])=>`<h3 style="margin:12px 0 7px">预排 ${c}（${codedA.filter(o=>o.code===c).length}单，还没派真司机）</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div>`).join(""))
++(codeGroups.map(([c,os],i)=>`<div class="gsec g${i%8}"><h3 style="margin:12px 0 7px">预排 ${c}（${codedA.filter(o=>o.code===c).length}单，还没派真司机）</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`).join(""))
 +capNote("assigned"+(sel||"all"),realA.length,shownA.length)
-+(Object.entries(groups).map(([k,os])=>`<h3 style="margin:12px 0 7px">${esc(k)}（${os.length}单）</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div>`).join(""))
++(Object.entries(groups).map(([k,os],i)=>`<div class="gsec g${(i+3)%8}"><h3 style="margin:12px 0 7px">${esc(k)}（${os.length}单）</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`).join(""))
 +(!allA.length?`<p>${sel?esc(orderDateLabel(sel))+" 无已分配（点上面「全部日期」看全部）":"无已分配"}</p>`:"")}
 else if(S.orderTab==="collect"){let os=S.orders.filter(o=>o.status!=="已取消"&&(!sel||o.date===sel))
 .sort((a,b)=>{let d=(missing(b).length>0)-(missing(a).length>0);return d||((a.date+a.time)<(b.date+b.time)?1:-1)});
