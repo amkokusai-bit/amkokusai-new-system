@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.21.9">
+<meta name="am-app-version" content="2026.12.21.10">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -402,7 +402,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.21.9"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.21.10"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -816,8 +816,41 @@ function toggleCode(id,c){let o=ord(id);if(!o){toast("订单不存在，刷新�
 applyCode(id,o.code===c?"":c)}
 /* 待分配紧凑卡（2026-12-21 Aki：照Kiki工作台，一屏多单）：时间/车型/简短上下车/客人/来源/待补一眼看清，
    A–J一排直接点；派真司机/外包/编辑/改时间留次要按钮，完整地址/金额/受理书/取消收进「详情」展开，功能不丢 */
+
+/* 已分配一键选择（Aki 2026-12-21）：勾选只存内存不进S/数据库，刷新自动清；
+   全选只选当前日期/当前页显示的已分配单（预排+已派+运行中+已外包），批量退回/打印/复制转发 */
+let _asgSel=new Set();
+function asgSelToggle(id,on){if(on)_asgSel.add(id);else _asgSel.delete(id);renderKeepScroll()}
+function asgSelAll(ids){ids.forEach(id=>_asgSel.add(id));renderKeepScroll()}
+function asgSelClear(){_asgSel.clear();renderKeepScroll()}
+function asgSelOrders(){return [..._asgSel].map(id=>ord(id)).filter(Boolean).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1)}
+function asgBatchPrint(){let os=asgSelOrders();if(!os.length){toast("先勾选订单，或点「一键全选」");return}guardBatch(os.length,"已选受理书+指示书",()=>printDocs(os))}
+function asgBatchCopy(){let os=asgSelOrders();if(!os.length){toast("先勾选订单，或点「一键全选」");return}
+let txt=os.map(o=>[o.type==="接机"?"舉牌機接":o.type==="送机"?"送機":o.type,"訂單編號："+o.no,o.flight?("航班號碼："+o.flight):"", "計畫用車時間："+o.date+" "+o.time,"上車點："+mergePlace(o.from,o.fromAddr),"下車點："+mergePlace(o.to,o.toAddr),"預訂人數："+o.pax+"人","車型："+o.seats+"座","電話："+(o.phone||""),"姓名："+o.guest,o.code?("司機代號："+o.code):o.driverId?("司機："+(drv(o.driverId)?.name||"")):o.outsource?("外包："+o.outsource):""].filter(Boolean).join("\n")).join("\n\n");
+let done=()=>toast("已复制"+os.length+"单转发文本，粘贴即可发司机/外包");
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,()=>asgCopyFallback(txt,done));else asgCopyFallback(txt,done)}
+function asgCopyFallback(txt,done){let ta=document.createElement("textarea");ta.value=txt;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done()}catch(e){toast("复制失败，请长按手动复制")}ta.remove()}
+function asgBatchUnassign(){if(!requirePerm("dispatch"))return;let os=asgSelOrders().filter(o=>o.status!=="运行中");
+let runN=asgSelOrders().length-os.length;
+if(!os.length){toast(runN?"已选都是运行中单，司机已出发，不能批量退回":"先勾选订单，或点「一键全选」");return}
+confirmBox("批量退回未分配 "+os.length+"单？预排代号/司机/车辆/外包全部解除，回到待分配"+(runN?"；运行中"+runN+"单不退回":"")+"。已派司机端会收到取消分配通知。","批量退回",()=>{
+if(DB_MODE==="db"){let warns=[];
+dbWriteRun("批量退回待分配",async()=>{for(let o of os){let oldDriverId=o.driverId||o.pendingDriverId||"";
+let patch={status:"pending_assignment",driver_id:null,vehicle_id:null,outsourcer_id:null,dispatch_code:null};dbClearActuals(o,patch);
+await dbPatchOrder(o,patch);
+try{await dbClearOutAmt(o)}catch(e){warns.push(o.no+"旧外包金额没清掉")}
+if(oldDriverId){try{await dbNotifyDriver(oldDriverId,o.id,"unassigned","🟡 订单已取消分配（退回待分配），暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）")}catch(e){warns.push(o.no+"司机通知没发出去，请电话告诉原司机")}}}
+_asgSel.clear()},
+()=>"✔ 已批量退回"+os.length+"单到待分配并写入数据库、读回确认"+(warns.length?"（⚠"+warns.join("；")+"）":""));return}
+os.forEach(o=>{notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已取消分配（退回待分配），暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");
+o.status="待分配";o.driverId="";o.vehicleId="";o.outsource="";o.outAmt=0;o.code="";o.selfAdded=false;o.pendingDriverId="";
+o.history.push({at:nowStr(),who:"Aki",what:"批量退回待分配"})});
+_asgSel.clear();save();render();toast("已批量退回"+os.length+"单到待分配")})}
+function asgSelBar(allIds){let n=asgSelOrders().length;
+return `<div class="card row" style="position:sticky;top:52px;z-index:5"><b>一键选择</b><button onclick="asgSelAll(${JSON.stringify(allIds)})">☑ 一键全选（${allIds.length}单）</button><button class="ghost" onclick="asgSelClear()">取消全选</button><span class="tag ${n?"ok":"st"}">已选 ${n}单</span><span class="sp"></span><button class="ghost" onclick="asgBatchCopy()">复制转发文本</button><button class="ghost" onclick="asgBatchPrint()">批量打印受理书/指示书</button><button class="warn" onclick="asgBatchUnassign()">↩ 批量退回未分配</button></div>`}
+
 function pendingCard(o){let m=missing(o),admin=S.role==="admin";
-return `<div class="card pendcard"><div class="pendtop"><span class="pendtime">${esc(o.time)}</span><span class="tag st">${esc(o.type)}·${o.seats}座</span>${srcTag(o)}${o.status!=="待分配"?'<span class="tag st">'+esc(o.status)+"</span>":""}${readTag(o)}${o.driverId&&isDriverOrder(o)?'<span class="tag ok">'+esc(drv(o.driverId)?.name||"")+(veh(o.vehicleId)?" / "+esc(veh(o.vehicleId).plate):"")+"</span>":""}${o.outsource?'<span class="tag st">外包 '+esc(o.outsource)+"</span>":""}${o.status==="待确认"?'<span class="tag miss">待确认</span>':""}${o.selfAdded&&o.status==="待确认"?'<span class="tag miss">🔴 司机自添（'+esc(drv(o.pendingDriverId)?.name||"")+'）</span>':""}${m.length?'<span class="tag miss">待补：'+m.join("、")+"</span>":""}${o.code?'<span class="tag ok">预排 '+esc(o.code)+"</span>":""}<span class="sp"></span><span class="muted" style="font-size:11.5px">${esc(o.no)}</span></div>
+return `<div class="card pendcard"><div class="pendtop">${S.role==="admin"&&S.orderTab==="assigned"?`<label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" style="width:22px;height:22px" ${_asgSel.has(o.id)?"checked":""} onchange="asgSelToggle('${o.id}',this.checked)" aria-label="选择订单 ${esc(o.no)}">选</label>`:""}<span class="pendtime">${esc(o.time)}</span><span class="tag st">${esc(o.type)}·${o.seats}座</span>${srcTag(o)}${o.status!=="待分配"?'<span class="tag st">'+esc(o.status)+"</span>":""}${readTag(o)}${o.driverId&&isDriverOrder(o)?'<span class="tag ok">'+esc(drv(o.driverId)?.name||"")+(veh(o.vehicleId)?" / "+esc(veh(o.vehicleId).plate):"")+"</span>":""}${o.outsource?'<span class="tag st">外包 '+esc(o.outsource)+"</span>":""}${o.status==="待确认"?'<span class="tag miss">待确认</span>':""}${o.selfAdded&&o.status==="待确认"?'<span class="tag miss">🔴 司机自添（'+esc(drv(o.pendingDriverId)?.name||"")+'）</span>':""}${m.length?'<span class="tag miss">待补：'+m.join("、")+"</span>":""}${o.code?'<span class="tag ok">预排 '+esc(o.code)+"</span>":""}<span class="sp"></span><span class="muted" style="font-size:11.5px">${esc(o.no)}</span></div>
 <div class="pendroute">${esc(shortPlace(mergePlace(o.from,o.fromAddr))||"上车地点待补")} → ${esc(shortPlace(mergePlace(o.to,o.toAddr))||"下车地点待补")}${isMultiStop(o)?' <span class="tag st">包车多站'+(viaStops(o).length+2)+'站</span>':""}</div>
 <div class="pendmeta">${[o.flight?("航班 "+o.flight+(o.terminal?" "+o.terminal:"")):"",o.guest||"客人待补",o.pax?o.pax+"人":"",(o.bags!==""&&o.bags!=null?"行李"+o.bags:"")].filter(Boolean).map(esc).join(" · ")}</div>
 ${prepTags(o)}${noteAlert(o)}
@@ -941,6 +974,7 @@ let codedA=allA.filter(o=>o.status==="待分配"),realA=allA.filter(o=>o.status!
 let shownC=capSlice("assignedCode"+(sel||"all"),codedA,120),shownA=capSlice("assigned"+(sel||"all"),realA,120),groups={};shownA.forEach(o=>{let k=o.status==="已外包"?("外包 "+(o.outsource||"未定")):(drv(o.driverId)?.name||"未定");(groups[k]=groups[k]||[]).push(o)});
 let codeGroups="ABCDEFGHIJ".split("").map(c=>[c,shownC.filter(o=>o.code===c)]).filter(x=>x[1].length);
 h+=(sel?`<h3 style="margin:10px 0 8px">${esc(orderDateLabel(sel))} 已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`:`<h3 style="margin:10px 0 8px">已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`)
++(S.role==="admin"&&allA.length?asgSelBar(allA.map(o=>o.id)):"")
 +capNote("assignedCode"+(sel||"all"),codedA.length,shownC.length)
 +(codeGroups.map(([c,os])=>`<h3 style="margin:12px 0 7px">预排 ${c}（${codedA.filter(o=>o.code===c).length}单，还没派真司机）</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div>`).join(""))
 +capNote("assigned"+(sel||"all"),realA.length,shownA.length)
