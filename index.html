@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.23.1">
+<meta name="am-app-version" content="2026.12.23.2">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -419,7 +419,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.23.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.23.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -3659,6 +3659,37 @@ function orderRunSegs(r,o){return r&&o?segsOf(r).filter(x=>x.kind==="run"&&x.ord
 function orderDoneBySegs(o,runs){if(!runs||!runs.length)return false;
 let done=runs.filter(x=>x.arriveAt).length;
 return isMultiStop(o)?done>=legTotalOf(o):done>0} /* 多站：中间站到达不算完成，最后一站到达才完成 */
+/* 按已绑段同步订单实际时间/状态/事件（与「补录一段」的同步同一口径，供自动绑单兜底复用） */
+function syncOrderBySegs(r,o,what){if(!o||o.driverId!==S.driverId)return;
+let runs=segsOf(r).filter(x=>x.orderId===o.id&&x.kind==="run").slice().sort((a,b)=>a.departAt<b.departAt?-1:a.departAt>b.departAt?1:0);
+if(!runs.length)return;
+o.actDepart=runs[0].departAt;o.fromActual=runs[0].departPlace;
+let _arr=runs.filter(x=>x.arriveAt),_done=orderDoneBySegs(o,runs);
+if(_done&&_arr.length){o.actArrive=_arr[_arr.length-1].arriveAt;o.toActual=_arr[_arr.length-1].arrivePlace}
+if(o.status!=="已取消"&&o.status!=="已外包")o.status=_done?"已完成":"运行中";
+runs.forEach(sg=>{if(!o.events.some(ev=>ev.eid===sg.id+"-departLoc"))o.events.push({k:"出发",at:sg.departAt,eid:sg.id+"-departLoc",place:sg.departPlace});
+if(sg.arriveAt&&!o.events.some(ev=>ev.eid===sg.id+"-arriveLoc"))o.events.push({k:"到达",at:sg.arriveAt,eid:sg.id+"-arriveLoc",place:sg.arrivePlace})});
+o.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:(what||"按段同步订单")+"：共"+runs.length+"段，状态"+o.status})}
+/* 段名称匹配订单：按命中强度打分（订单号4/客人姓名2/航班号1，订单号是唯一标识最强，客人次之，航班同航班可多单最弱），
+   只有一单分数最高才绑；并列最高=有歧义，返回null不绑。例：同航班两单时段里写了客人姓名，靠姓名分出唯一一单 */
+function segMatchOrder(seg,os){let label=String(seg&&seg.label||"");if(!label)return null;
+let best=null,bestScore=0,tie=false;
+os.forEach(o=>{let sc=0;
+if(o.no&&label.includes(o.no))sc+=4;
+if(o.guest&&label.toLowerCase().includes(String(o.guest).toLowerCase()))sc+=2;
+if(o.flight&&label.toUpperCase().includes(String(o.flight).toUpperCase()))sc+=1;
+if(sc>bestScore){best=o;bestScore=sc;tie=false}else if(sc===bestScore&&sc>0)tie=true});
+return best&&!tie?best:null}
+/* 保存日报兜底自动绑段（Aki 2026-12-23）：手工补录/司机Muse外部录入的段常没绑订单（orderId空），
+   完成计数变0、订单状态不走。用段名称里的客人/航班/订单号对该司机当天订单匹配，唯一命中才绑；
+   回送/休息段名称里没客人航班，天然不命中，保持无订单。返回新绑上的订单列表（正式模式由调用方写库）。 */
+function autoBindSegs(r){if(!r)return[];
+let os=myOrders(r.date),bound=[];
+segsOf(r).filter(s=>s.kind==="run"&&!s.orderId).forEach(s=>{
+let o=segMatchOrder(s,os);if(!o)return;
+s.orderId=o.id;if(!bound.includes(o))bound.push(o);
+syncOrderBySegs(r,o,"日报保存时按段名称自动绑单")});
+return bound}
 function nextLegOf(o,r){let stops=routeStops(o);if(!stops.length)return null;
 let runs=orderRunSegs(r,o),done=runs.filter(x=>x.arriveAt).length;
 let idx=Math.min(done,stops.length-2);
@@ -3896,7 +3927,8 @@ let _arr2=runs.filter(x=>x.arriveAt);
 o.actArrive=_done&&_arr2.length?_arr2[_arr2.length-1].arriveAt:"";
 o.toActual=_done&&_arr2.length?_arr2[_arr2.length-1].arrivePlace:""} /* 已取消单改段不复活、不进结算；多站改中间站不提前完成 */
 o.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"修改录入段并同步订单："+s.departAt+" "+s.departPlace+"→"+(s.arriveAt||"进行中")+" "+(s.arrivePlace||"")+"，状态"+o.status})}
-draftMark(r);log("修改录入段 "+s.label);if(DB_MODE==="db"){dbPersistSegEdit(r,[_oldO,o].filter(Boolean),_segWarn.join("；"));return}save();closeModal();render();toast("已保存，订单状态/结算已同步（演示）"+(_segWarn.length?" ⚠提醒："+_segWarn.join("；")+"。":""))}}
+let _abE=autoBindSegs(r); /* 改段保存时顺带把其他没绑单的段按名称兜底绑上（唯一命中才绑） */
+draftMark(r);log("修改录入段 "+s.label);if(DB_MODE==="db"){dbPersistSegEdit(r,[_oldO,o,..._abE].filter(Boolean),_segWarn.join("；"));return}save();closeModal();render();toast("已保存，订单状态/结算已同步（演示）"+(_abE.length?"，另有"+_abE.length+"单的段按名称自动绑上":"")+(_segWarn.length?" ⚠提醒："+_segWarn.join("；")+"。":""))}}
 function segDelete(id,date){if(!requireDriver())return;let r=getReport(S.driverId,date||repDate()),s=segsOf(r).find(x=>x.id===id);if(!s)return;
 confirmBox("删除这一段（"+s.departAt+" "+(s.label||"")+"）？订单状态会同步回退，删错了要重新打卡。","删除这一段",()=>{
 r.segs=segsOf(r).filter(x=>x.id!==id);syncStops(r);
@@ -3956,9 +3988,10 @@ o.status=_done?"已完成":"运行中";
 o.events.push({k:"出发",at:seg.departAt,eid:seg.id+"-departLoc",place:seg.departPlace});
 if(seg.arriveAt)o.events.push({k:"到达",at:seg.arriveAt,eid:seg.id+"-arriveLoc",place:seg.arrivePlace});
 o.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"补录运行段 "+seg.departAt+" "+seg.departPlace+"→"+(seg.arriveAt||"进行中")+" "+seg.arrivePlace+"，状态"+o.status})}
+let _abM=autoBindSegs(r); /* 补录时顺带把日报里其他没绑单的段按名称兜底绑上（唯一命中才绑） */
 draftMark(r);log("补录一段 "+r.date+" "+seg.label+" "+seg.departAt);
-if(DB_MODE==="db"){dbPersistSegEdit(r,o,_addWarn.join("；"));return}
-save();closeModal();render();toast("已补录这一段"+(o?"，订单状态已同步":"")+(_addWarn.length?" ⚠提醒："+_addWarn.join("；")+"。":""))}}
+if(DB_MODE==="db"){dbPersistSegEdit(r,[o,..._abM].filter(Boolean),_addWarn.join("；"));return}
+save();closeModal();render();toast("已补录这一段"+(o?"，订单状态已同步":"")+(_abM.length?"，另有"+_abM.length+"单的段按名称自动绑上":"")+(_addWarn.length?" ⚠提醒："+_addWarn.join("；")+"。":""))}}
 /* 误点恢复（司机今晚测试最怕点错）：出发点错→撤销这一段回已分配；到达点错→撤销到达回运行中。
    只动今天自己日报的最后一段，订单状态/事件/结算同步回退，留历史记录。正式模式走dbPersistSegEdit，
    数据库若不许状态往回改会红字报错并刷新为数据库状态，不假成功。 */
@@ -4038,11 +4071,11 @@ if(!r.inspection)t.push(["做日常点検（16项）","drvGo('daily',2)"]);
 if(!r.outTime||r.outOdo===""||r.outOdo==null)t.push(["填出库时间/里程","drvGo('daily',1)"]);
 if(seg)t.push([(seg.kind==="rest"?"休息结束打卡":"到达打卡："+seg.label),"drvGo('daily',3)"]);
 else if(nx){let _leg=nextLegOf(nx,r);t.push(["出发打卡："+nx.time+" "+nx.type+" "+(_leg?_leg.from+"→"+_leg.to+"（第"+(_leg.idx+1)+"/"+_leg.total+"站）":nx.from),"drvGo('daily',3)"])}
-if(!r.submitted&&os.length&&os.every(o=>o.status==="已完成"))t.push(["保存日报","drvGo('daily',4)"]);
+if(!r.submitted&&os.length&&os.every(o=>o.status==="已完成"))t.push(["提交日报","drvGo('daily',4)"]);
 if(r.submitted&&!r.postCall)t.push([r.postCallDraft?"业务后点呼已填写，未点「点呼结束·保存」":"做业务后点呼（归库）","drvGo('call')"]);
 return t}
 function drvToday(){let d=drv(S.driverId),r=getReport(d.id,today()),os=myOrders(),nx=nextOrd(os),_wr=workReport(),seg=curSeg(_wr.r);
-let done=os.filter(o=>o.status==="已完成").length;
+let done=os.filter(o=>o.status==="已完成"||orderDoneBySegs(o,orderRunSegs(r,o))).length; /* 与结束步同一口径：绑段已到达也算完成 */
 let todos=drvTodos().filter(x=>!x[0].includes("出发打卡")&&!x[0].includes("到达打卡")&&!x[0].includes("休息结束打卡"));
 let myPending=S.orders.filter(o=>o.selfAdded&&o.pendingDriverId===d.id&&o.status==="待确认");
 let notices=myNotices().filter(o=>!o.driverNotice.seen);
@@ -4171,13 +4204,14 @@ entries.splice(i,1);setRepVehicles(r,entries);draftMark(r);save();dbQueueReportS
 toast("已删掉这台车的出库/归库记录")})}
 function wizEndHTML(){let r=getReport(S.driverId,repDate()),os=myOrders(r.date),entries=repVehicleEntries(r);
 let restMins=segsOf(r).filter(s=>s.kind==="rest"&&s.arriveAt).reduce((a,s)=>a+minsBetween(s.departAt,s.arriveAt),0);
+let _doneN=os.filter(o=>o.status==="已完成"||orderDoneBySegs(o,orderRunSegs(r,o))).length; /* 完成计数按绑上订单的段口径：段绑了单且已到达就算完成，不只看订单状态（手工段没绑时旧版显示0/7） */
 let chk=(ok,txt)=>`<div class="${ok?"grn":"red"}">${ok?"✔":"✘"} ${txt}</div>`;
 return `<div class="card"><h3>结束 · 保存日报 ${r.date}${r.date!==today()?"（补填）":""}</h3>
 ${chk(!!r.preCall,"業務前点呼"+(r.preCall?" "+r.preCall.at+" 酒気"+r.preCall.alcohol+" ✔終了"+(r.preCall.doneAt||r.preCall.at):r.preCallDraft?" 已填写，未点「点呼结束·保存」":" 未记"))}
 ${entries.map((e,i)=>{let ins=e.vehicleId?inspFor(r,e.vehicleId):null;
 return chk(!!e.vehicleId&&!!e.outTime&&e.outOdo!==""&&e.outOdo!=null,"第"+(i+1)+"台车 "+(veh(e.vehicleId)?.plate||"未选车")+" 出库 "+(e.outTime||"—")+" / "+(e.outOdo===""||e.outOdo==null?"—":e.outOdo)+"km")
 +chk(!!ins,"第"+(i+1)+"台车日常点検"+(ins?" 良"+inspOkCount(ins.items)+"/16":" 未做"))}).join("")}
-${chk(segsOf(r).length>0,"录入 "+segsOf(r).length+"段 · 休息合计 "+restMins+" 分钟 · 当天单完成 "+os.filter(o=>o.status==="已完成").length+"/"+os.length)}
+${chk(segsOf(r).length>0,"录入 "+segsOf(r).length+"段 · 休息合计 "+restMins+" 分钟 · 当天单完成 "+_doneN+"/"+os.length)}
 ${entries.map((e,i)=>`<div class="card" style="margin:8px 0"><b>第${i+1}台车 ${esc(veh(e.vehicleId)?.plate||"未选车")} 归库</b>
 <div class="fgrid">
 <label>归库时间<input id="wzIn${i}" type="time" value="${esc(e.inTime||(r.date===today()&&i===0?nowHM():""))}" onchange="wizEndSave()"></label>
@@ -4188,9 +4222,9 @@ function drvDailyPreview(){let d=repDate();openModal(`<h3>表格预览 · 日報
 <p class="muted">这是现用日报表样式（一张表合并日常点检+运行记录，一天多台车时每台车一张），不是填写页；改数据回日报填写页。</p>
 <p><button onclick="downloadHTML('日報-${d}.html',dailyPrintHTML(S.driverId,'${d}'))">下载日报</button></p>
 <div class="paperwrap">${dailyPrintHTML(S.driverId,d)}</div>`)}
-function wizEndSave(){if(!requireDriver())return;let r=getReport(S.driverId,repDate());
-let entries=wizReadEntries(r,"in");if(!entries)return;
-setRepVehicles(r,entries);r.note=$("#wzNote").value;draftMark(r);save();dbQueueReportSave(r)}
+function wizEndSave(){if(!requireDriver())return false;let r=getReport(S.driverId,repDate());
+let entries=wizReadEntries(r,"in");if(!entries)return false;
+setRepVehicles(r,entries);r.note=$("#wzNote").value;draftMark(r);save();dbQueueReportSave(r);return true}
 let _wizAdvanceAt=0;
 function wizNext(){if(!requireDriver())return;
 let _now=Date.now();if(_now-_wizAdvanceAt<500)return;_wizAdvanceAt=_now; /* 连点/双击只推进一次：第二下落在新步骤同位置按钮上会跳步或看起来重复进出库 */
@@ -4198,7 +4232,7 @@ let u=drvUI(),r=getReport(S.driverId,repDate());if(u.step>0)u.flash="";
 if(u.step===0){finishCall("pre",true);return}
 if(u.step===1&&$("#wzVeh0")&&!wizOutSave())return;
 if(u.step===2&&!inspCommit())return;
-if(u.step===4){wizEndSave();let miss=[],entries=repVehicleEntries(r);
+if(u.step===4){wizEndSave();let _bound4=autoBindSegs(r);let miss=[],entries=repVehicleEntries(r); /* 提交前先兜底绑段，缺项/未完成按绑完后的状态算 */
 if(!r.preCall)miss.push("業務前点呼未结束");
 entries.forEach((e,i)=>{let pl=veh(e.vehicleId)?.plate||"第"+(i+1)+"台车";
 if(!e.vehicleId)miss.push("第"+(i+1)+"台车未选车辆");
@@ -4209,21 +4243,40 @@ if(e.inOdo!==""&&e.inOdo!=null&&e.outOdo!==""&&e.outOdo!=null&&+e.inOdo<+e.outOd
 if(!segsOf(r).length)miss.push("录入段为空");
 let unfinished=myOrders(r.date).filter(o=>["已分配","运行中"].includes(o.status));
 if(unfinished.length)miss.push(unfinished.length+"单未完成");
-let doSubmit=()=>{if(DB_MODE==="db"){dbSubmitDaily(r,miss);return}r.submitted=true;draftMark(r);
-r.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"保存/提交日报"+(r.date!==today()?"（补填 "+r.date+"）":"")+(entries.length>1?"（"+entries.length+"台车）":"")+(miss.length?"（缺："+miss.join("、")+"，司机确认提交）":"")});
-log("保存日报，跳归库点呼");u.callWhich="post";drvGo("call")};
-if(miss.length){confirmBox("日报还缺："+miss.join("、")+"。提交后管理端会标红检查。仍要保存日报并去归库点呼？","仍要提交",doSubmit);return}
+let doSubmit=()=>{if(DB_MODE==="db"){dbSubmitDaily(r,miss,_bound4);return}r.submitted=true;draftMark(r);
+r.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"提交日报"+(r.date!==today()?"（补填 "+r.date+"）":"")+(entries.length>1?"（"+entries.length+"台车）":"")+(miss.length?"（缺："+miss.join("、")+"，司机确认提交）":"")});
+log("提交日报，跳归库点呼");u.callWhich="post";drvGo("call")};
+if(miss.length){confirmBox("日报还缺："+miss.join("、")+"。提交后管理端会标红检查。仍要提交日报并去归库点呼？","仍要提交",doSubmit);return}
 doSubmit();return}
 u.step=Math.min(4,u.step+1);save();render();window.scrollTo(0,0)}
+/* 保存草稿（不提交）：只把当前填写存成草稿，状态保持草稿；提交是 wizNext 结束步的单独明确动作（Aki 2026-12-23：旧版保存/提交混在一个按钮，司机点了保存就变已提交） */
+function wizSaveDraft(){if(!requireDriver())return;let r=getReport(S.driverId,repDate());
+if(r.submitted){toast("这份日报已提交。要改先点日报页上方「撤回提交（改回草稿）」");return}
+if(!wizEndSave())return; /* 归库里程等校验没过时 wizEndSave 已提示，不再报已保存 */
+autoBindSegs(r);draftMark(r);
+r.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"保存草稿（未提交）"+(r.date!==today()?"（补填 "+r.date+"）":"")});
+log("保存日报草稿（未提交）");save();dbQueueReportSave(r);render();
+toast("✔ 已保存为草稿，未提交。确认无误后点「提交日报，去归库点呼」才算交")}
+/* 撤回提交：司机本人把已提交日报改回草稿再修改；管理端确认锁定的不能撤（当前日报无锁定状态字段，r.locked 预留） */
+function wizUnsubmit(){if(!requireDriver())return;let r=getReport(S.driverId,repDate());
+if(!r.submitted){toast("这份日报还没提交，不用撤回");return}
+if(r.locked){toast("🔴 这份日报已被管理端确认锁定，不能撤回，请联系Aki");return}
+confirmBox("撤回这份日报（"+r.date+"）的提交？撤回后变回草稿，可以修改，改好再重新提交；管理端会显示未提交。","撤回提交",()=>{
+if(DB_MODE==="db"){dbUnsubmitDaily(r);return}
+r.submitted=false;draftMark(r);
+r.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"撤回提交，改回草稿"+(r.date!==today()?"（补填 "+r.date+"）":"")});
+log("撤回日报提交，改回草稿");save();render();toast("✔ 已撤回，日报改回草稿，可以修改了")})}
 function drvDailyWiz(){let u=drvUI(),r=getReport(S.driverId,repDate()),step=u.step||0;
+if(step===4)autoBindSegs(r); /* 进结束步先兜底绑段，完成计数/未完成提示按绑完后算（只绑名称唯一命中的，不硬绑） */
 let body=step===0?callFormHTML("pre",true):step===1?wizOutHTML():step===2?`<div class="card">${inspWizardHTML()}</div>`:step===3?segHTML():wizEndHTML();
-let nextLabel=step===0?(r.preCall&&!r.preCallDraft?"进入出库":"点呼结束，进入出库"):step===1?"保存，进入点检":step===2?"保存，进入录入":step===3?"录入完成，去结束 ›":"保存日报，去归库点呼";
-return `<div class="row"><h2 style="margin:0">日报 ${r.date}</h2><span class="tag ${r.submitted?"ok":"st"}">${reportState(r)}</span>${r.date!==today()?'<span class="tag miss">补填</span>':""}${r.draftAt?`<span class="muted">草稿 ${esc(r.draftAt)} 自动保存</span>`:""}</div><div style="height:8px"></div>
+let nextLabel=step===0?(r.preCall&&!r.preCallDraft?"进入出库":"点呼结束，进入出库"):step===1?"保存，进入点检":step===2?"保存，进入录入":step===3?"录入完成，去结束 ›":"提交日报，去归库点呼";
+return `<div class="row"><h2 style="margin:0">日报 ${r.date}</h2><span class="tag ${r.submitted?"ok":"st"}">${reportState(r)}</span>${r.date!==today()?'<span class="tag miss">补填</span>':""}${r.draftAt?`<span class="muted">草稿 ${esc(r.draftAt)} 自动保存</span>`:""}${r.submitted?`<button class="ghost small" onclick="wizUnsubmit()">撤回提交（改回草稿）</button>`:""}</div><div style="height:8px"></div>
 ${repDateBar()}
 ${u.flash?`<div class="flashok">${esc(u.flash)}</div>`:""}
 <div class="stepbar">${WIZ_STEPS.map((s,i)=>`<button class="${i===step?"on":""}" onclick="drvGo('daily',${i})">${i+1} ${s}</button>`).join("")}</div>
 ${body}
 <div class="wizfoot">${step>0?`<button class="ghost backbtn" onclick="drvGo('daily',${step-1})">‹ 上一步</button>`:""}
+${step===4&&!r.submitted?`<button class="ghost" onclick="wizSaveDraft()">保存草稿（不提交）</button>`:""}
 <button class="${step===3?"ghost ghostwide":"mainbtn"}" onclick="wizNext()">${nextLabel}</button></div>
 <details class="more"><summary>规定表格预览（日報 / 点呼記録簿）</summary>
 <div class="tblrow" style="margin-top:8px"><button class="ghost" onclick="drvDailyPreview()">📋 日報表格</button>
@@ -4300,7 +4353,7 @@ ${sec("2.","出车前：点呼＋点检","在「今日」页看顶部两个标�
 ${sec("3.","出发 / 到达打卡","「今日」页中间大卡片就是下一单（时间、客人、上下车点）。<br>• 车动了点大按钮<b>「出发」</b>：自动记现在的时间，并读一次定位。<br>• 到了点大按钮<b>「到达」</b>：自动记时间＋读一次定位，这单就算完成。<br>卡片下面有「导航」「电话」「指示书」小按钮。出发地/到达地不对时，点「改出发地 / 到达地」改完再打卡。<br>• 点完出发/到达，<b>下面「已记录 X 段」会逐段展开</b>：每段开始时间+开始地点 → 结束时间+结束地点（没到显示「进行中」，地点没填会写「地点未填」）。哪段不对，点那一段的<b>「✎ 修改第X段」</b>改时间/地点，保存后马上回显。<br>• <b>包车多站行程</b>（如名古屋→高山→白川乡→酒店）：卡片上列出每一站，<b>每站出发点一次「出发」、到站再点一次「到达」</b>，中间站到达这单不会完成，最后一站到达才完成。订单上地点写的是大概位置，实际停的地方不一样时，点「改到达地」改成实际停的地方（写大概就行，不用精确地址）再点到达。日报会按每段自动生成。")}
 ${sec("4.","一次定位","大按钮下面有<b>「📍 一次定位」</b>：点一下只上报一次当前位置，上报完就结束，<b>不会持续追踪</b>。Aki让你报位置、或在机场等人时点它。上报后显示地点地址名；地址查不到时显示「已定位（地址未取得）」+时间，不显示坐标。不点也不影响跑单；定位被拒绝/超时也不影响出发到达打卡。")}
 ${sec("5.","休息","等单/吃饭休息时，「今日」页下一单卡片下面或「日报」第4步「录入」点<b>「开始休息」</b>，休息完点<b>「休息结束」</b>。连续驾驶快4小时必须休30分钟以上，系统会算。休息也记进日报，不要漏。")}
-${sec("6.","日报（一天一份 · 可补填 · 可记多台车）","「日报」页5步：<b>点呼 → 出库 → 点检 → 录入 → 结束</b>。出库步选一单自动带入车辆，填出库时间/里程；录入步就是出发/到达/休息的段；结束步填归库时间/里程和备注，点<b>「保存日报，去归库点呼」</b>。填到一半关掉页面没关系，草稿自动保存，重开还在。缺项会弹窗提醒，确认没问题才点「仍要提交」。<br><b>补填昨天：</b>日报页（或点呼页）顶部选「昨天（补填）」或选日期，下面5步就记在那一天，不会占今天的日报；补填的运行段在录入步点「补录一段」手动填时间地点。填完记得选回「今天」。<br><b>一天用了两台车：</b>出库步点「加一台」，每台车各填出库时间/里程；点检步选车辆逐台点检；录入段会记开的哪台车；结束步每台车各填归库时间/里程。")}
+${sec("6.","日报（一天一份 · 可补填 · 可记多台车）","「日报」页5步：<b>点呼 → 出库 → 点检 → 录入 → 结束</b>。出库步选一单自动带入车辆，填出库时间/里程；录入步就是出发/到达/休息的段；结束步填归库时间/里程和备注，点<b>「提交日报，去归库点呼」</b>才算交；还没确认好就点<b>「保存草稿（不提交）」</b>，只存草稿、不算交。交错了别慌：日报页上方点<b>「撤回提交（改回草稿）」</b>就能改回草稿，改好再重新提交。填到一半关掉页面没关系，草稿自动保存，重开还在。缺项会弹窗提醒，确认没问题才点「仍要提交」。<br><b>补填昨天：</b>日报页（或点呼页）顶部选「昨天（补填）」或选日期，下面5步就记在那一天，不会占今天的日报；补填的运行段在录入步点「补录一段」手动填时间地点。填完记得选回「今天」。<br><b>一天用了两台车：</b>出库步点「加一台」，每台车各填出库时间/里程；点检步选车辆逐台点检；录入段会记开的哪台车；结束步每台车各填归库时间/里程。")}
 ${sec("7.","归库点呼","回公司后点「点呼」页下面的<b>業務後点呼（归库点呼）</b>，同样测酒精、点<b>「業務後点呼结束，保存」</b>。出车前、归库各一次，缺一不可。")}
 ${sec("8.","点错了怎么办（撤销）","出发/到达/休息点错了：今日页和日报录入页有<b>「↩ 点错了？撤销刚才的出发/到达打卡」</b>按钮，点它确认即可，订单状态会退回去，可以重新点。<br>时间或地点记错了：今日页和「日报」第4步下面「已记录 X 段」逐段展开着，点那一段的「✎ 修改第X段」可以改开始/结束时间、地点和绑定订单，也能删除这一段；保存后列表马上回显改好的内容。日报已保存提交后发现错，联系Aki改，不要自己重复打卡。")}
 ${sec("9.","指示书 / 证件 / 其他","• <b>運行指示書</b>：「指示书」页就是今天的指示书，运行中要携行；有人检查点「放大出示指示书」。自己添的单保存后指示书立即生成、不用等Aki确认，在「指示书」页打开出示（管理端同时待确认）。<br>• <b>证件</b>：「我的」页「📷 上传证件」拍照回传驾照/在留卡/乗務員証等（拍整张、字清楚），上传记录里能看待审核/已通过/已退回；被退回会写明原因，按说明重拍再传。Aki审核通过后自动归档、到期日按新证件登记。切回页面会自动刷新最新订单，不用手动刷；系统程序有新版时也会自动更新，同样不用手动刷新。正在填表/弹窗开着时不会打断你，等你空闲了再更新，草稿和登录都还在。当前版本在「我的」页底部能看到，Aki问版本号时报那个数。<br>• <b>客人落东西</b>：「我的」页登记遗失物。<br>• <b>订单改时间/取消</b>：「今日」标签亮红点、今日页顶部红字通知，写清旧时间→新时间；看见先确认新时间再出发。举牌/儿童座椅会在订单卡上大字标出，出发前先装好座椅、带好牌。<br>• <b>跨午夜夜班</b>：昨晚出发、0点后到达的，今日页会显示「🌙 昨晚夜班未结束」，先点到达再跑今天的单。<br>• <b>断网</b>：先别重复点保存，表单内容还在；出发/到达打卡断网没写进去的，有网后会自动重试。其他保存有网后点一次。页面顶部出现红条就是没存住，按红条提示处理并告诉Aki；错误详情在「我的」页底部「错误日志」。")}
@@ -7427,6 +7480,33 @@ S.orderTab="today";S.orderDate="";setOrderTab("pending");let def293=S.orderDate=
 chk("293 顶部数字跟随所选日期",badges293&&all293&&colOk293&&keep293&&def293,
 "今天/明天/后天/任意日四天逐日核对:待分配(待确认+未预排)/已分配(预排+已派运行中)/收集表待补三个数字都随所选日期变(今天1/2/1、明天3/0/2、后天1/2/0、任意日4/0/1),全部日期待分配合计9;收集表列表同按所选日期过滤且明说其他日期还有2单待补不藏单;已选日期点待分配保留所选日,没选日期默认落明天");
 S.orderTab="today";S.orderDate="";closeModal();render();
+/* 294 保存草稿不提交+已提交可撤回（Aki 2026-12-23：旧版保存与提交混在一个按钮，点保存草稿就变已提交、没撤回） */
+S.role="driver";S.driverId="d1";let r294=getReport("d1",t),keep294=JSON.stringify(r294);
+r294.submitted=false;r294.preCall={at:"06:00",alcohol:"無",health:"良好",method:"対面",done:true,doneAt:"06:00"};
+r294.segs=[{id:"sg294",kind:"run",orderId:"",label:"x",from:"A",to:"B",departAt:"08:00",departPlace:"A",arriveAt:"09:00",arrivePlace:"B"}];
+drvUI().tab="daily";drvUI().step=4;render();
+wizSaveDraft();let draftOk294=!r294.submitted&&reportState(r294).includes("草稿");
+_wizAdvanceAt=0;wizNext();if(!r294.submitted)confirmYes();let subOk294=r294.submitted===true;
+wizUnsubmit();confirmYes();let unOk294=!r294.submitted;
+S.reports["d1_"+t]=JSON.parse(keep294);drvUI().step=0;S.role="admin";closeModal();
+chk("294 保存草稿不提交与撤回提交",draftOk294&&subOk294&&unOk294,
+"结束步点「保存草稿（不提交）」只存草稿、状态保持草稿；点「提交日报」才标已提交；已提交可由司机本人「撤回提交」改回草稿再改（旧版保存/提交混在一个按钮、提交后无撤回）");
+/* 295 段按名称自动绑单兜底（Aki 2026-12-23：手工段orderId全空、完成计数0/7） */
+S.role="driver";S.driverId="d1";
+let o295a=mk({id:"ob295a",no:"BIND-295A",guest:"Tanaka Bind",flight:"JL295",status:"已分配",driverId:"d1",vehicleId:"v1",date:t,time:"08:00"});
+let o295b=mk({id:"ob295b",no:"BIND-295B",guest:"Other Bind",flight:"JL295",status:"已分配",driverId:"d1",vehicleId:"v1",date:t,time:"09:00"});
+S.orders.unshift(o295a,o295b);
+let r295=getReport("d1",t),keepSeg295=JSON.stringify(r295.segs||[]);
+r295.segs=[{id:"sg295a",kind:"run",orderId:"",label:"送机 Tanaka Bind 2人 Dormy Inn→NGO T1",from:"Dormy Inn",to:"NGO T1",departAt:"08:05",departPlace:"Dormy Inn",arriveAt:"09:00",arrivePlace:"NGO T1"},
+{id:"sg295b",kind:"run",orderId:"",label:"接机 JL295 机场→酒店",from:"NGO",to:"酒店",departAt:"10:00",departPlace:"NGO",arriveAt:"11:00",arrivePlace:"酒店"},
+{id:"sg295c",kind:"run",orderId:"",label:"回送（0人）车库→Dormy Inn",from:"车库",to:"Dormy Inn",departAt:"07:30",departPlace:"车库",arriveAt:"07:50",arrivePlace:"Dormy Inn"}];
+let bound295=autoBindSegs(r295);
+let ok295a=r295.segs[0].orderId==="ob295a"&&o295a.status==="已完成";
+let ok295b=r295.segs[1].orderId===""&&r295.segs[2].orderId==="";
+S.orders=S.orders.filter(x=>x.id!=="ob295a"&&x.id!=="ob295b");
+r295.segs=JSON.parse(keepSeg295);S.role="admin";
+chk("295 段按名称自动绑单兜底",ok295a&&ok295b&&bound295.length===1,
+"手工段名称含客人姓名唯一命中自动绑单并同步订单完成；航班号同时命中两单有歧义不绑；回送段无客人/航班不绑（旧版手工段orderId全空、完成计数0）");
 
 }catch(e){rows.push(["自测执行出错",false,String(e&&e.message||e)])}
 window._selfTesting=false;window._pendingSync=null;
@@ -8405,19 +8485,34 @@ if(_adv)window.scrollTo(0,0)
 toast("✔ 日常点検已写入数据库、读回确认（良"+inspOkCount(w.items)+"/16）")}
 catch(err){toast("🔴 日常点検保存失败，未写入数据库："+dbErrMsg(err)+"（点检内容还在，改好再保存）")}
 finally{_dbBusy=false}})()}
-function dbSubmitDaily(r,miss){if(_dbBusy){toast("正在写入数据库，请稍候…");return}
+function dbSubmitDaily(r,miss,boundOrders){if(_dbBusy){toast("正在写入数据库，请稍候…");return}
 _dbBusy=true;
 (async()=>{try{await _withTimeout(dbSaveReport(r,true),20000); /* 超时解锁重试：日报按司机+日期唯一，重复提交不建第二份 */
+let _syncWarn="";
+for(let oo of (boundOrders||[])){try{await dbPatchOrder(oo,{status:DB_STATUS[oo.status],
+actual_depart_at:oo.actDepart?dbTs(oo.date,oo.actDepart):null,
+actual_arrive_at:oo.actArrive?dbTs(oo.actDepart&&oo.actArrive<oo.actDepart?addDays(oo.date,1):oo.date,oo.actArrive):null})}catch(e){_syncWarn+=" "+oo.no+"；"}} /* 兜底绑上的订单把状态/实际时间一并写库，与改段写库同一口径；个别失败只提醒不回滚日报 */
 r.submitted=true;draftMark(r);
 r.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",
-what:"保存/提交日报"+(r.date!==today()?"（补填 "+r.date+"）":"")+(repVehicleEntries(r).length>1?"（"+repVehicleEntries(r).length+"台车）":"")+(miss.length?"（缺："+miss.join("、")+"，司机确认提交）":"")});
-log("保存日报，跳归库点呼");
+what:"提交日报"+(r.date!==today()?"（补填 "+r.date+"）":"")+(repVehicleEntries(r).length>1?"（"+repVehicleEntries(r).length+"台车）":"")+(miss.length?"（缺："+miss.join("、")+"，司机确认提交）":"")});
+log("提交日报，跳归库点呼");
 /* 先切到归库点呼再读回渲染，只渲染一次，不先闪回结束步 */
 drvUI().callWhich="post";drvUI().tab="call";persistDrvUI();
 try{await dbReloadRender()}catch(e){render()}
 window.scrollTo(0,0);
-toast("✔ 日报已写入数据库、读回确认"+(miss.length?"（缺："+miss.join("、")+"，管理端会标红）":""))}
+toast("✔ 日报已写入数据库、读回确认"+(miss.length?"（缺："+miss.join("、")+"，管理端会标红）":"")+(_syncWarn?"（⚠自动绑单的订单状态同步失败："+_syncWarn+"请告诉Aki）":""))}
 catch(err){toast("🔴 日报保存失败，未写入数据库："+dbErrMsg(err)+"（内容还在本页，核对后重试）")}
+finally{_dbBusy=false}})()}
+/* 撤回提交（正式模式）：把 daily_reports.submitted_at 清空写库读回，日报改回草稿；草稿保存路径（submit=false）不会再写回 submitted_at */
+function dbUnsubmitDaily(r){if(_dbBusy){toast("正在写入数据库，请稍候…");return}
+_dbBusy=true;
+(async()=>{try{await _withTimeout(dbUpsertRow("daily_reports",{driver_id:r.driverId,report_date:r.date},{submitted_at:null}),20000);
+r.submitted=false;draftMark(r);
+r.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"撤回提交，改回草稿"+(r.date!==today()?"（补填 "+r.date+"）":"")});
+log("撤回日报提交，改回草稿");
+try{await dbReloadRender()}catch(e){render()}
+toast("✔ 已撤回并写入数据库、读回确认：日报改回草稿，可以修改了")}
+catch(err){toast("🔴 撤回失败，未写入数据库："+dbErrMsg(err)+"（日报仍是已提交状态）")}
 finally{_dbBusy=false}})()}
 /* 断网打卡重试队列（第六轮司机首日走查）：出发/到达/撤销在隧道/机场地下断网时，
    本页段记录先留着，恢复网络自动重试写库；重试前不刷新覆盖本页状态，避免打卡被读回冲掉。
