@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.22.1">
+<meta name="am-app-version" content="2026.12.23.1">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -419,7 +419,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.22.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.23.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -2211,12 +2211,12 @@ $("#deForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),change
 /* 先全校验再改数据：校验失败说「未保存」就真的一字不改（旧版先改字段再校验，失败后改动留在内存、下次保存被带出去） */
 let cashRaw=String(f.get("cash")??"").trim(),cash=cashRaw===""?o.cash:+cashRaw;
 if(!isFinite(cash)||cash<0||cash>100000000){toast("收现金不能是负数或超1亿，未保存");return}if(amtOverDb(cash)){toast("🔴 收现金超1000万，数据库会拦截，未保存");return}
-if(f.get("actDepart")&&f.get("actArrive")&&minsBetween(f.get("actDepart"),f.get("actArrive"))>16*60){toast("实际到达与出发对不上（超过16小时），请核对时刻，未保存");return}
-if(DB_MODE==="db"){dbDriverEditOrder(o,f,cash);return}
+let _warn16=f.get("actDepart")&&f.get("actArrive")&&minsBetween(f.get("actDepart"),f.get("actArrive"))>16*60?"⚠ 实际到达与出发跨度已超过16小时，已照常保存，请确认时间无误。":""; /* Aki 2026-12-23定：超16小时只提醒不挡保存 */
+if(DB_MODE==="db"){dbDriverEditOrder(o,f,cash,_warn16);return}
 [["actDepart","实际出发"],["actArrive","实际到达"],["fromActual","实际上车点"],["toActual","实际下车点"],["driverNote","司机备注"]].forEach(([k,label])=>{let v=f.get(k);if(String(o[k]||"")!==String(v)){changes.push(label+"："+(o[k]||"空")+"→"+(v||"空"));o[k]=v}});
 if(String(o.cash)!==String(cash)){changes.push("收现金："+yen(o.cash)+"→"+yen(cash));o.cash=cash}
 if(changes.length){o.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"司机更改本单："+changes.join("；")});log("司机改单 "+o.no+" "+changes.join("；"))}
-save();closeModal();render();toast(changes.length?"已保存，管理端变更记录可见（演示）":"没有改动")}}
+save();closeModal();render();toast((changes.length?"已保存，管理端变更记录可见（演示）":"没有改动")+(_warn16?" "+_warn16:""))}}
 function driverAddOrder(){if(!requireDriver())return;openModal(`<h3>自己添单</h3><p class="muted">Aki忘派单时自己添；保存成功后立即生成運行指示書，在「指示书」页打开出示，不用等Aki确认；同时进管理端待确认🔴提醒，Aki确认后归你。金额不用填。</p>
 <form id="daForm"><div class="fgrid">
 <label>用车日期<input name="date" type="date" value="${today()}"></label>
@@ -3543,9 +3543,10 @@ if(!rec.executor)rec.executor="相川智秋";
 if(+rec.alcoholValue>0)rec.alcohol="有";
 if(!rec.at){u.callErr={which,msg:"请先填点呼時刻，再点「点呼结束·保存」。"};save();render();return false}
 if(!rec.alcohol){u.callErr={which,msg:"请先选「検知器使用・酒気 無」或「酒気 有」，再点「点呼结束·保存」。没选不算点呼完成。"};save();render();return false}
-if(r.date===today()&&rec.at>nowHM()){u.callErr={which,msg:"点呼時刻 "+rec.at+" 还没到（现在 "+nowHM()+"），不能提前记点呼。"};save();render();return false}
-if(which==="post"&&r.preCall&&minsBetween(r.preCall.at,rec.at)>16*60){u.callErr={which,msg:"業務後点呼 "+rec.at+" 与業務前点呼 "+r.preCall.at+" 对不上（跨午夜夜班不算错），请核对时刻。"};save();render();return false}
-if(DB_MODE==="db"){dbFinishCall(which,rec,r,fromWiz,label);return false}
+let _callWarn=[]; /* Aki 2026-12-23定：点呼时刻填未来/跨度超16小时只提醒不挡保存（2026-12-22叶典雄业务后点呼23:12跨度18.9小时被硬挡存不上） */
+if(r.date===today()&&rec.at>nowHM())_callWarn.push("点呼時刻 "+rec.at+" 还没到（现在 "+nowHM()+"），已按你填的时刻保存，请确认时间无误");
+if(which==="post"&&r.preCall&&minsBetween(r.preCall.at,rec.at)>16*60)_callWarn.push("業務後点呼 "+rec.at+" 与業務前点呼 "+r.preCall.at+" 跨度已超过16小时，已保存，请确认时间无误");
+if(DB_MODE==="db"){dbFinishCall(which,rec,r,fromWiz,label,_callWarn.join("；"));return false}
 u.callErr=null;
 rec.done=true;rec.doneAt=r.date===today()?nowHM():rec.at; /* 补填昨天的点呼，结束时刻记点呼时刻本身，不冒充今天 */
 if(which==="pre"){r.preCall=rec;delete r.preCallDraft;if(!r.outTime){r.outTime=rec.at;let _es=repVehicleEntries(r);_es[0].outTime=rec.at;setRepVehicles(r,_es)}}
@@ -3556,6 +3557,7 @@ what:label+"结束·保存（点呼"+rec.at+" 酒気"+rec.alcohol+" 終了"+rec.
 draftMark(r);log(label+"结束·保存 酒精"+rec.alcohol+" 終了"+rec.doneAt);
 u.flash=rec.alcohol==="有"?"🔴 "+label+"酒気有！不能出车。已记录，管理端日报检查会标红，请立刻联系Aki。"
 :"✔ "+label+"已结束 · 完成时间 "+rec.doneAt+" · 已保存（点呼時刻 "+rec.at+" · 酒気"+rec.alcohol+"）";
+if(_callWarn.length)u.flash+=" ⚠提醒："+_callWarn.join("；")+"。";
 if(fromWiz){u.tab="daily";u.step=1}else u.tab="today";
 save();render();window.scrollTo(0,0);return true}
 function doCall(which){drvUI().callWhich=which;drvGo("call")}
@@ -3861,8 +3863,9 @@ $("#segForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);
 if(!f.get("departAt")){toast("出发时间必填，不能清空（订单状态靠它同步）");return}
 let _dep=f.get("departAt"),_arr=f.get("arriveAt"),_now=nowHM();
 let _crossMid=_arr&&_arr<_dep&&_arr<=_now; /* 昨晚23:50出发今晨00:20到达，今晨改段不算未来 */
-if(r.date===today()&&((_dep>_now&&!_crossMid)||(_arr&&_arr>_now&&_arr>=_dep))){toast("出发/到达时间还没到（现在"+_now+"），不能把段改到未来，未保存");return}
-if(f.get("arriveAt")&&minsBetween(f.get("departAt"),f.get("arriveAt"))>16*60){toast("到达与出发对不上（超过16小时，跨午夜不算错），请核对时刻");return}
+let _segWarn=[]; /* Aki 2026-12-23定：段时刻填未来/跨度超16小时只提醒不挡保存 */
+if(r.date===today()&&((_dep>_now&&!_crossMid)||(_arr&&_arr>_now&&_arr>=_dep)))_segWarn.push("出发/到达时间还没到（现在"+_now+"），已按你填的时刻保存，请确认时间无误");
+if(f.get("arriveAt")&&minsBetween(f.get("departAt"),f.get("arriveAt"))>16*60)_segWarn.push("到达与出发跨度已超过16小时（跨午夜不算错），已保存，请确认时间无误");
 let _oldOid=s.orderId,_newOid=f.get("orderId")||"";
 if(_newOid&&!myOrders(r.date).some(o=>o.id===_newOid)&&_newOid!==_oldOid){toast("只能绑到自己该日期的订单，未保存");return}
 ["kind","label","departAt","arriveAt","departPlace","arrivePlace","vehicleId"].forEach(k=>s[k]=f.get(k));
@@ -3893,7 +3896,7 @@ let _arr2=runs.filter(x=>x.arriveAt);
 o.actArrive=_done&&_arr2.length?_arr2[_arr2.length-1].arriveAt:"";
 o.toActual=_done&&_arr2.length?_arr2[_arr2.length-1].arrivePlace:""} /* 已取消单改段不复活、不进结算；多站改中间站不提前完成 */
 o.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"修改录入段并同步订单："+s.departAt+" "+s.departPlace+"→"+(s.arriveAt||"进行中")+" "+(s.arrivePlace||"")+"，状态"+o.status})}
-draftMark(r);log("修改录入段 "+s.label);if(DB_MODE==="db"){dbPersistSegEdit(r,[_oldO,o].filter(Boolean));return}save();closeModal();render();toast("已保存，订单状态/结算已同步（演示）")}}
+draftMark(r);log("修改录入段 "+s.label);if(DB_MODE==="db"){dbPersistSegEdit(r,[_oldO,o].filter(Boolean),_segWarn.join("；"));return}save();closeModal();render();toast("已保存，订单状态/结算已同步（演示）"+(_segWarn.length?" ⚠提醒："+_segWarn.join("；")+"。":""))}}
 function segDelete(id,date){if(!requireDriver())return;let r=getReport(S.driverId,date||repDate()),s=segsOf(r).find(x=>x.id===id);if(!s)return;
 confirmBox("删除这一段（"+s.departAt+" "+(s.label||"")+"）？订单状态会同步回退，删错了要重新打卡。","删除这一段",()=>{
 r.segs=segsOf(r).filter(x=>x.id!==id);syncStops(r);
@@ -3928,8 +3931,9 @@ openModal(`<h3>补录一段 · ${r.date}${r.date!==today()?"（补填）":""}</h
 $("#segAddForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);
 let dep=f.get("departAt"),arr=f.get("arriveAt");
 if(!dep){toast("出发时间必填");return}
-if(r.date===today()&&dep>nowHM()){toast("出发时间还没到（现在"+nowHM()+"），不能补录到未来");return}
-if(arr&&minsBetween(dep,arr)>16*60){toast("到达与出发对不上（超过16小时，跨午夜不算错），请核对时刻");return}
+let _addWarn=[]; /* Aki 2026-12-23定：补录时刻填未来/跨度超16小时只提醒不挡保存 */
+if(r.date===today()&&dep>nowHM())_addWarn.push("出发时间还没到（现在"+nowHM()+"），已按你填的时刻保存，请确认时间无误");
+if(arr&&minsBetween(dep,arr)>16*60)_addWarn.push("到达与出发跨度已超过16小时（跨午夜不算错），已保存，请确认时间无误");
 let oid=f.get("orderId")||"",o=oid?ord(oid):null;
 if(oid&&(!o||o.driverId!==S.driverId||o.date!==r.date)){toast("只能绑到自己该日期的订单，未保存");return}
 let _leg=o&&f.get("kind")!=="rest"?nextLegOf(o,r):null;
@@ -3953,8 +3957,8 @@ o.events.push({k:"出发",at:seg.departAt,eid:seg.id+"-departLoc",place:seg.depa
 if(seg.arriveAt)o.events.push({k:"到达",at:seg.arriveAt,eid:seg.id+"-arriveLoc",place:seg.arrivePlace});
 o.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"补录运行段 "+seg.departAt+" "+seg.departPlace+"→"+(seg.arriveAt||"进行中")+" "+seg.arrivePlace+"，状态"+o.status})}
 draftMark(r);log("补录一段 "+r.date+" "+seg.label+" "+seg.departAt);
-if(DB_MODE==="db"){dbPersistSegEdit(r,o);return}
-save();closeModal();render();toast("已补录这一段"+(o?"，订单状态已同步":""))}}
+if(DB_MODE==="db"){dbPersistSegEdit(r,o,_addWarn.join("；"));return}
+save();closeModal();render();toast("已补录这一段"+(o?"，订单状态已同步":"")+(_addWarn.length?" ⚠提醒："+_addWarn.join("；")+"。":""))}}
 /* 误点恢复（司机今晚测试最怕点错）：出发点错→撤销这一段回已分配；到达点错→撤销到达回运行中。
    只动今天自己日报的最后一段，订单状态/事件/结算同步回退，留历史记录。正式模式走dbPersistSegEdit，
    数据库若不许状态往回改会红字报错并刷新为数据库状态，不假成功。 */
@@ -5016,7 +5020,7 @@ printHTML(docHTML(o76,"ins"));
 let printOk76=$("#printArea").innerHTML.includes("取消済")&&$("#sheet").innerHTML.includes("取消済");
 closeModal();
 chk("76 打印取消标记",printOk76,"已取消单的指示书带红色「取消済（無効）」标记，打印区与预览同步同一份A4");
-/* 77 司机安全拦截：酒気草稿/点检要整備/未来点呼时刻 */
+/* 77 司机安全拦截：酒気草稿/点检要整備；点呼未来时刻只提醒不挡（Aki 2026-12-23改） */
 S.role="driver";S.driverId="d1";let r77=getReport("d1",t);
 delete r77.preCall;delete r77.inspection;
 r77.preCallDraft={at:nowHM(),alcohol:"有",health:"良好",method:"対面",note:"",done:false};
@@ -5027,9 +5031,9 @@ r77.inspection={vehicleId:"v1",items:{0:"bad"},at:nowHM(),note:""};
 segStart("run");let inspBlocked77=segsOf(r77).length===segN77;
 delete r77.inspection;
 let futureOk77=true;
-if(nowHM()<"23:59"){r77.preCallDraft.at="23:59";futureOk77=finishCall("pre")===false&&!r77.preCall}
-chk("77 司机安全拦截",alcoholBlocked77&&inspBlocked77&&futureOk77,
-"点呼改到酒気有草稿也不能出发，日常点検有✘要整備不能出发，未来时刻不能提前记点呼");
+if(nowHM()<"23:59"){r77.preCallDraft.at="23:59";futureOk77=finishCall("pre")===true&&!!r77.preCall&&r77.preCall.at==="23:59"}
+chk("77 司机安全拦截+点呼未来时刻只提醒",alcoholBlocked77&&inspBlocked77&&futureOk77,
+"点呼改到酒気有草稿也不能出发，日常点検有✘要整備不能出发；未来时刻点呼只提醒不挡、照常保存（Aki 2026-12-23改，旧版硬挡）");
 S.role="admin";
 /* 78 边界值：串单间隔恰好达标/证件用车日当天/现金0 */
 let a78=mk({id:"b78a",no:"B78-A",date:t,time:"10:00",type:"接机",driverId:"d1",vehicleId:"v1",status:"已分配"});
@@ -5473,15 +5477,15 @@ S.role="admin";editCall("d3",t);let ec134=$("#ecForm");ec134.elements.preAt.valu
 ec134.dispatchEvent(new Event("submit",{cancelable:true}));let cleared134=!r134.preCall;
 S.reports["d3_"+t]=JSON.parse(keep134);closeModal();
 chk("134 点呼不编造可清空",noFake134&&cleared134,"点呼方法/健康未填时打印显示未記録不冒充対面検知器/異常なし；编辑页清空时刻能删掉误记点呼（旧版删不掉）");
-/* 135 段编辑未来时间+删段确认 */
+/* 135 段编辑未来时间只提醒不挡（Aki 2026-12-23改）+删段确认 */
 S.role="driver";S.driverId="d1";let r135=getReport("d1",t),keepSeg135=JSON.stringify(r135.segs||[]);
 r135.segs=[{id:"seg135",kind:"run",orderId:"",label:"x",from:"A",to:"B",departAt:"00:01",departPlace:"A",arriveAt:"00:02",arrivePlace:"B"}];
 segEdit("seg135");let fut135=true;
 if(nowHM()<"23:59"){let sf135=$("#segForm");sf135.elements.departAt.value="23:59";sf135.elements.arriveAt.value="";
-sf135.dispatchEvent(new Event("submit",{cancelable:true}));fut135=r135.segs[0].departAt==="00:01"}
+sf135.dispatchEvent(new Event("submit",{cancelable:true}));fut135=r135.segs[0].departAt==="23:59"}
 closeModal();segDelete("seg135");let still135=r135.segs.length===1;confirmYes();let gone135=r135.segs.length===0;
 r135.segs=JSON.parse(keepSeg135);S.role="admin";
-chk("135 段未来时间与删段确认",fut135&&still135&&gone135,"段出发改到未来被拦不保存；删段先确认、确认后才删并同步订单（旧版一碰就删、未来时刻照存）");
+chk("135 段未来时间只提醒与删段确认",fut135&&still135&&gone135,"段出发改到未来只提醒不挡、照常保存（Aki 2026-12-23改）；删段先确认、确认后才删并同步订单（旧版一碰就删）");
 /* 136 日报提交缺项确认 */
 S.role="driver";S.driverId="d1";let r136=getReport("d1",t),keep136=JSON.stringify(r136);
 delete r136.preCall;delete r136.preCallDraft;delete r136.inspection;r136.segs=[];r136.submitted=false;r136.inTime="";r136.inOdo="";
@@ -8350,7 +8354,7 @@ catch(e){warn="（⚠订单已保存，但金额写入失败："+dbErrMsg(e)+"�
 closeModal()},
 ()=>"✔ 已保存并写入数据库、读回确认，受理书/指示书已同步"
 +(blocked.length?"（⚠已有金额只能Aki改，Kiki只能补空："+blocked.join("、")+"未改）":"")+warn)}
-function dbDriverEditOrder(o,f,cash){let dep=f.get("actDepart"),arr=f.get("actArrive");
+function dbDriverEditOrder(o,f,cash,warn){let dep=f.get("actDepart"),arr=f.get("actArrive");
 let arrDate=dep&&arr&&arr<dep?addDays(o.date,1):o.date;
 let noteParts=[];
 if(f.get("fromActual")&&f.get("fromActual")!==o.from)noteParts.push("实际上车："+f.get("fromActual"));
@@ -8359,8 +8363,8 @@ if(f.get("driverNote"))noteParts.push(f.get("driverNote"));
 dbWriteRun("保存本单",async()=>{await dbPatchOrder(o,{
 actual_depart_at:dbTs(o.date,dep),actual_arrive_at:dbTs(arrDate,arr),
 cash_collected:cash,location_note:noteParts.join("；")||null});closeModal()},
-"✔ 已保存并写入数据库、读回确认，管理端刷新后可见")}
-function dbFinishCall(which,rec,r,fromWiz,label){if(_dbBusy){toast("正在写入数据库，请稍候…");return}
+"✔ 已保存并写入数据库、读回确认，管理端刷新后可见"+(warn?" "+warn:""))}
+function dbFinishCall(which,rec,r,fromWiz,label,warn){if(_dbBusy){toast("正在写入数据库，请稍候…");return}
 _dbBusy=true;rec.done=true;rec.doneAt=r.date===today()?nowHM():rec.at; /* 补填点呼结束时刻记点呼时刻，不冒充今天 */
 (async()=>{try{await _withTimeout(dbSaveCall(S.driverId,r.date,which,rec,r),20000);
 let u=drvUI();u.callErr=null;
@@ -8372,6 +8376,7 @@ what:label+"结束·保存（点呼"+rec.at+" 酒気"+rec.alcohol+" 終了"+rec.
 draftMark(r);log(label+"结束·保存 酒精"+rec.alcohol+" 終了"+rec.doneAt);
 u.flash=rec.alcohol==="有"?"🔴 "+label+"酒気有！不能出车。已写入数据库，管理端日报检查会标红，请立刻联系Aki。"
 :"✔ "+label+"已结束并写入数据库、读回确认 · 完成时间 "+rec.doneAt+"（点呼時刻 "+rec.at+" · 酒気"+rec.alcohol+"）";
+if(warn)u.flash+=" ⚠提醒："+warn+"。";
 try{await dbSaveReport(r,false)}catch(e){u.flash+="（⚠日报出库/归库时间写入失败："+dbErrMsg(e)+"）"}
 /* 先推进到出库步再读回渲染，只渲染一次：旧版先按点呼步渲染（按钮又显示「进入出库」）再跳出库，出库看起来出现两次 */
 if(fromWiz){u.tab="daily";u.step=1}else u.tab="today";
@@ -8448,21 +8453,21 @@ if(_isOffline()){queueSegRetry(label,()=>dbPersistSegArrive(r,seg,stage));
 toast("🔴 现在没网，"+label+"打卡 "+seg.arriveAt+" 还没写进数据库。本页先留着，有网后自动重试，不要重复点、不要关页面");return}
 toast("🔴 "+label+"写入数据库失败，已刷新为数据库状态："+dbErrMsg(err));
 try{await dbReloadRender()}catch(e){queueSegRetry(label,()=>dbPersistSegArrive(r,seg,stage))}}})}
-function dbPersistSegEdit(r,o){dbEnqueue(async()=>{
-if(!(await dbEnsureSession())){queueSegRetry("改段/撤销",()=>dbPersistSegEdit(r,o));
+function dbPersistSegEdit(r,o,warn){dbEnqueue(async()=>{
+if(!(await dbEnsureSession())){queueSegRetry("改段/撤销",()=>dbPersistSegEdit(r,o,warn));
 sessionExpired("登录会话已失效，这次改段/撤销还没写进数据库。重新登录后会自动补写，先别重复操作");return}
 try{for(let oo of (Array.isArray(o)?o:[o])){if(oo&&oo.driverId===S.driverId&&["已分配","运行中","已完成"].includes(oo.status)){
 await dbPatchOrder(oo,{status:DB_STATUS[oo.status],
 actual_depart_at:oo.actDepart?dbTs(oo.date,oo.actDepart):null,
 actual_arrive_at:oo.actArrive?dbTs(oo.actDepart&&oo.actArrive<oo.actDepart?addDays(oo.date,1):oo.date,oo.actArrive):null})}} /* 改绑时旧单先回退再绑新单;任一失败不保存日报段,刷新为数据库状态 */
 await dbSaveReport(r,false);closeModal();await dbReloadRender();
-toast("✔ 已保存并写入数据库、读回确认，订单状态已同步")}
+toast("✔ 已保存并写入数据库、读回确认，订单状态已同步"+(warn?" ⚠提醒："+warn+"。":""))}
 catch(err){closeModal();
-if(_isOffline()){queueSegRetry("改段/撤销",()=>dbPersistSegEdit(r,o));
+if(_isOffline()){queueSegRetry("改段/撤销",()=>dbPersistSegEdit(r,o,warn));
 toast("🔴 现在没网，这次改段/撤销还没写进数据库。本页先留着，有网后自动重试，不要重复操作、不要关页面");return}
 toast("🔴 保存失败，未写入数据库，已刷新为数据库状态："+dbErrMsg(err)
 +"（司机只能把状态往前改：已分配→运行中→已完成；要改回请联系Aki）");
-try{await dbReloadRender()}catch(e){queueSegRetry("改段/撤销",()=>dbPersistSegEdit(r,o))}}})}
+try{await dbReloadRender()}catch(e){queueSegRetry("改段/撤销",()=>dbPersistSegEdit(r,o,warn))}}})}
 function dbPersistSegLoc(driverId,date,field,loc,orderId,label){
 let _r0=S.reports[driverId+"_"+date];if(_r0)dbSaveReportMerged(_r0).catch(()=>{}); /* 与出发/到达的日报保存合并，不再单独刷一条 */
 dbEnqueue(async()=>{
