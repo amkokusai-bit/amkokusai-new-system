@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.23.8">
+<meta name="am-app-version" content="2026.12.23.9">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -434,7 +434,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.23.8"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.23.9"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -857,11 +857,47 @@ function asgSelAll(ids){ids.forEach(id=>_asgSel.add(id));renderKeepScroll()}
 function asgSelClear(){_asgSel.clear();renderKeepScroll()}
 function asgSelOrders(){return [..._asgSel].map(id=>ord(id)).filter(Boolean).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1)}
 function asgBatchPrint(){let os=asgSelOrders();if(!os.length){toast("先勾选订单，或点「一键全选」");return}guardBatch(os.length,"已选受理书+指示书",()=>printDocs(os))}
+/* 转发文本（v2026.12.23.9，Aki 2026-12-23定版：已分配里直接生成、自己复制发出去；与Kiki手工发给司机/外包的格式一致）：
+   订单号按来源加前缀——Klook加A、KK加M、其他来源不加；不带任何金额、不写来源名称；
+   第一行=组名（预排代号/司机名/外包名）+空格+前缀订单号；备注里混进的金额字样自动剔除，防转发漏价 */
+function fwdPrefix(o){return o.source==="Klook"?"A":o.source==="KK"?"M":""}
+function fwdNo(o){return fwdPrefix(o)+String(o.no||"")}
+function fwdPlace(s){return String(s||"").replace(/国际机场/g,"國際機場").replace(/希尔顿/g,"希爾頓")}
+function fwdNote(o){let parts=[];
+if(+o.childSeat>0)parts.push("兒童座椅×"+(+o.childSeat));
+if(o.cnDriver)parts.push("中文司機");
+let n=String(o.note||"").trim();
+if(n)n.split(/[；;]/).map(s=>s.trim()).filter(s=>s&&!/¥|円|案内|金額|金额/.test(s)
+&&!(+o.childSeat>0&&/儿童座椅|兒童座椅/.test(s)) /* 座椅已由标志位生成，备注里再写一遍会重复 */
+&&!(o.cnDriver&&/中文司机|中文司機/.test(s))).forEach(s=>parts.push(s));
+return parts.join("；")}
+function fwdLabel(o){return o.code||(o.driverId?(drv(o.driverId)?.name||""):"")||o.outsource||""}
+function fwdText(o,label){let pno=fwdNo(o),lb=label==null?fwdLabel(o):label,note=fwdNote(o);
+let typeLine=o.type==="接机"?(o.sign?"舉牌接機":"接機"):o.type==="送机"?"送機":o.type==="包车"?"包車":o.type;
+let flightLine=o.flight?("航班號碼："+o.flight+(o.type==="接机"?(" 抵達時間："+o.date+" "+o.time):"")):"";
+let seatLine=o.seats===7?"7座阿爾法":o.seats===10?"10座海獅":(o.seats?o.seats+"座":"");
+return [(lb?lb+" ":"")+pno,typeLine,"訂單編號："+pno,flightLine,"計畫用車時間："+o.date+" "+o.time,"上車點："+fwdPlace(mergePlace(o.from,o.fromAddr)),"下車點："+fwdPlace(mergePlace(o.to,o.toAddr)),"預訂人數："+(o.pax||"")+"人","車型："+seatLine,"電話："+(o.phone||""),"姓名："+(o.guest||""),note?("備註："+note):""].filter(x=>x!=="").join("\n")}
+/* 复制：优先 navigator.clipboard 并明确提示「已复制」；iPhone浏览器不给权限/失败时弹文本框（已全选并尝试自动复制），
+   用户长按就能复制，不能点了没反应 */
+function copyTextRobust(txt,okMsg){let done=()=>toast(okMsg||"已复制，可直接粘贴发送");
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,()=>copyFallbackModal(txt));return}
+copyFallbackModal(txt)}
+function copyFallbackModal(txt){openModal(`<h3>复制转发文本</h3><p class="muted">已帮你全选好下面文本；如果没自动复制成功，长按文本选「复制」再粘贴发送。</p><textarea id="copyBox" rows="12" style="width:100%">${esc(txt)}</textarea><p><button onclick="copyBoxCopy()">📋 全选并复制</button> <button class="ghost" onclick="closeModal()">关闭</button></p>`);
+let ta=document.getElementById("copyBox");if(ta){ta.focus();ta.select();try{document.execCommand("copy")}catch(e){}}}
+function copyBoxCopy(){let ta=document.getElementById("copyBox");if(!ta)return;ta.focus();ta.select();let ok=false;try{ok=document.execCommand("copy")}catch(e){}
+if(ok){toast("已复制，可直接粘贴发送");closeModal()}else toast("自动复制失败，请长按文本手动复制")}
+function copyFwdOne(id){let o=ord(id);if(!o){toast("订单不存在，刷新后再复制");return}
+copyTextRobust(fwdText(o),"已复制 "+fwdNo(o)+" 转发文本，粘贴即可发送")}
+/* 已分配分组复制：渲染分组时登记组名+订单id，按钮按登记号取组（组内按时间排序） */
+let _fwdGroups=[];
+function regFwdGroup(label,os){_fwdGroups.push({label,ids:os.map(o=>o.id)});return _fwdGroups.length-1}
+function copyFwdGroup(i){let g=_fwdGroups[i];if(!g){toast("这组不存在，刷新后再复制");return}
+let os=g.ids.map(id=>ord(id)).filter(Boolean).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
+if(!os.length){toast("这组没有订单");return}
+copyTextRobust(os.map(o=>fwdText(o,g.label)).join("\n\n"),"已复制 "+(g.label||"")+" 组 "+os.length+"单转发文本，粘贴即可发送")}
 function asgBatchCopy(){let os=asgSelOrders();if(!os.length){toast("先勾选订单，或点「一键全选」");return}
-let txt=os.map(o=>[o.type==="接机"?"舉牌機接":o.type==="送机"?"送機":o.type,"訂單編號："+o.no,o.flight?("航班號碼："+o.flight):"", "計畫用車時間："+o.date+" "+o.time,"上車點："+mergePlace(o.from,o.fromAddr),"下車點："+mergePlace(o.to,o.toAddr),"預訂人數："+o.pax+"人","車型："+o.seats+"座","電話："+(o.phone||""),"姓名："+o.guest,o.code?("司機代號："+o.code):o.driverId?("司機："+(drv(o.driverId)?.name||"")):o.outsource?("外包："+o.outsource):""].filter(Boolean).join("\n")).join("\n\n");
-let done=()=>toast("已复制"+os.length+"单转发文本，粘贴即可发司机/外包");
-if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,()=>asgCopyFallback(txt,done));else asgCopyFallback(txt,done)}
-function asgCopyFallback(txt,done){let ta=document.createElement("textarea");ta.value=txt;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done()}catch(e){toast("复制失败，请长按手动复制")}ta.remove()}
+copyTextRobust(os.map(o=>fwdText(o)).join("\n\n"),"已复制"+os.length+"单转发文本，粘贴即可发司机/外包")}
+function asgCopyFallback(txt,done){copyFallbackModal(txt)} /* 旧入口兼容：统一走弹框备用复制 */
 function asgBatchUnassign(){if(!requirePerm("dispatch"))return;let os=asgSelOrders().filter(o=>o.status!=="运行中");
 let runN=asgSelOrders().length-os.length;
 if(!os.length){toast(runN?"已选都是运行中单，司机已出发，不能批量退回":"先勾选订单，或点「一键全选」");return}
@@ -960,7 +996,7 @@ return `<div class="card pendcard"><div class="pendtop">${S.role==="admin"&&S.or
 ${prepTags(o)}${noteAlert(o)}
 ${admin&&o.status==="待分配"?`<div class="ajrow" role="group" aria-label="预排代号 A到J，点字母预排，再点一次取消">${"ABCDEFGHIJ".split("").map(c=>`<button type="button" class="aj${o.code===c?" on":""}" aria-pressed="${o.code===c}" aria-label="预排代号 ${c}${o.code===c?"，已选，再点取消":""}" onclick="toggleCode('${o.id}','${c}')">${c}</button>`).join("")}</div>`:""}
 ${admin&&o.selfAdded&&o.status==="待确认"?`<div class="pendacts"><button class="warn" onclick="confirmSelfOrder('${o.id}')">确认归${esc(drv(o.pendingDriverId)?.name||"该司机")}</button></div>`:""}
-<div class="pendacts">${admin&&o.status==="待分配"&&o.code?`<button class="warn" onclick="applyCode('${o.id}','')">↩ 退回未分配</button>`:""}${admin&&o.status==="已分配"?`<button class="warn" onclick="unassignUI('${o.id}')">↩ 退回未分配</button>`:""}${admin&&o.status!=="已取消"?`<button onclick="dispatchUI('${o.id}')">${["已分配","运行中","已外包"].includes(o.status)?"改派/外包":"派真司机/外包"}</button>`:""}${S.role!=="driver"&&o.status!=="已取消"&&o.status!=="已完成"?`<button class="ghost" onclick="quickTimeUI('${o.id}')">改时间</button>`:""}${S.role!=="driver"?`<button class="ghost" onclick="editOrderDoc('${o.id}')">编辑订单</button>`:""}</div>
+<div class="pendacts">${admin&&o.status==="待分配"&&o.code?`<button class="warn" onclick="applyCode('${o.id}','')">↩ 退回未分配</button>`:""}${admin&&o.status==="已分配"?`<button class="warn" onclick="unassignUI('${o.id}')">↩ 退回未分配</button>`:""}${admin&&o.status!=="已取消"?`<button onclick="dispatchUI('${o.id}')">${["已分配","运行中","已外包"].includes(o.status)?"改派/外包":"派真司机/外包"}</button>`:""}${S.role!=="driver"&&o.status!=="已取消"&&o.status!=="已完成"?`<button class="ghost" onclick="quickTimeUI('${o.id}')">改时间</button>`:""}${S.role!=="driver"?`<button class="ghost" onclick="editOrderDoc('${o.id}')">编辑订单</button>`:""}${S.role!=="driver"&&o.status!=="已取消"?`<button class="ghost" onclick="copyFwdOne('${o.id}')">📋 复制转发</button>`:""}</div>
 <details class="more pendmore"><summary>详情 / 受理书·指示书·取消</summary><div class="penddetail">
 <div>${esc(o.date)} ${esc(o.time)} · ${esc(o.type)}·${esc(o.sub)}·${o.seats}座 · ${esc(o.no)} · ${esc(o.status)}${o.code?" · 预排代号 "+esc(o.code):""}</div>
 <div>${esc(routeText(o))}${o.flight?" · 航班 "+esc(o.flight)+" "+esc(o.terminal):""}</div>
@@ -1085,16 +1121,16 @@ let shownD=capSlice("pendingDone"+(sel||"all"),doneP);
 let groupsD=[];shownD.forEach(o=>{let g=groupsD[groupsD.length-1];if(!g||g.date!==o.date)groupsD.push(g={date:o.date,os:[]});g.os.push(o)});
 h+=doneP.length?capNote("pendingDone"+(sel||"all"),doneP.length,shownD.length)+groupsD.map(g=>{let c10=g.os.filter(o=>o.seats===10),c7=g.os.filter(o=>o.seats===7),cO=g.os.filter(o=>o.seats!==10&&o.seats!==7);
 return `<div class="donezone"><h3 style="margin:10px 0 7px">已分配（当天全部）· ${esc(orderDateLabel(g.date))} · ${doneP.filter(x=>x.date===g.date).length}单已分完（置灰，不用再分）</h3><div class="grid2"><div><h3>10座（${c10.length}单）</h3><div class="pendlist">${c10.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div><div><h3>7座（${c7.length}单）</h3><div class="pendlist">${c7.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div></div>${cO.length?`<h3>其他座数（${cO.length}单）</h3><div class="pendlist">${cO.map(o=>pendingCard(o)).join("")}</div>`:""}</div>`}).join(""):""}
-else if(S.orderTab==="assigned"){let allA=S.orders.filter(o=>(["已分配","运行中","已外包"].includes(o.status)||(o.status==="待分配"&&/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* A–J预排单也进已分配栏按代号分组，不只显示派了真司机的（Aki 2026-12-21） */
+else if(S.orderTab==="assigned"){_fwdGroups=[];let allA=S.orders.filter(o=>(["已分配","运行中","已外包"].includes(o.status)||(o.status==="待分配"&&/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* A–J预排单也进已分配栏按代号分组，不只显示派了真司机的（Aki 2026-12-21） */
 let codedA=allA.filter(o=>o.status==="待分配"),realA=allA.filter(o=>o.status!=="待分配");
 let shownC=capSlice("assignedCode"+(sel||"all"),codedA,120),shownA=capSlice("assigned"+(sel||"all"),realA,120),groups={};shownA.forEach(o=>{let k=o.status==="已外包"?("外包 "+(o.outsource||"未定")):(drv(o.driverId)?.name||"未定");(groups[k]=groups[k]||[]).push(o)});
 let codeGroups="ABCDEFGHIJ".split("").map(c=>[c,shownC.filter(o=>o.code===c)]).filter(x=>x[1].length);
 h+=(sel?`<h3 style="margin:10px 0 8px">${esc(orderDateLabel(sel))} 已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`:`<h3 style="margin:10px 0 8px">已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`)
 +(S.role==="admin"&&allA.length?asgSelBar(allA.map(o=>o.id)):"")
 +capNote("assignedCode"+(sel||"all"),codedA.length,shownC.length)
-+(codeGroups.map(([c,os],i)=>`<div class="gsec g${i%8}"><h3 style="margin:12px 0 7px">预排 ${c}（${codedA.filter(o=>o.code===c).length}单，还没派真司机）</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`).join(""))
++(codeGroups.map(([c,os],i)=>{let full=codedA.filter(o=>o.code===c);let gi=S.role!=="driver"?regFwdGroup(c,full):-1;return `<div class="gsec g${i%8}"><h3 style="margin:12px 0 7px">预排 ${c}（${full.length}单，还没派真司机）${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${c}组${full.length}单）</button>`:""}</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
 +capNote("assigned"+(sel||"all"),realA.length,shownA.length)
-+(Object.entries(groups).map(([k,os],i)=>`<div class="gsec g${(i+3)%8}"><h3 style="margin:12px 0 7px">${esc(k)}（${os.length}单）</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`).join(""))
++(Object.entries(groups).map(([k,os],i)=>{let gi=S.role!=="driver"?regFwdGroup(k.replace(/^外包 /,""),os):-1;return `<div class="gsec g${(i+3)%8}"><h3 style="margin:12px 0 7px">${esc(k)}（${os.length}单）${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${os.length}单）</button>`:""}</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
 +(!allA.length?`<p>${sel?esc(orderDateLabel(sel))+" 无已分配（点上面「全部日期」看全部）":"无已分配"}</p>`:"")}
 else if(S.orderTab==="collect"){let os=S.orders.filter(o=>o.status!=="已取消"&&(!sel||o.date===sel))
 .sort((a,b)=>{let d=(missing(b).length>0)-(missing(a).length>0);return d||((a.date+a.time)<(b.date+b.time)?1:-1)});
@@ -7555,6 +7591,26 @@ S.orderTab="assigned";let asg296=vOrders();
 let ok296c=asg296.includes('aria-label="已分配，'+orderDateLabel(tm296)+'共 3 单"')&&asg296.includes("DRV-296")&&asg296.includes("OUT-296");
 chk("296 待分配页显示已分完单+进度总数",ok296a&&ok296b&&ok296c,
 "待分配页上区只留还没分的,已分完的(预排B/已派司机/已外包)在下面「已分配(当天全部)」区置灰显示且带代号/司机/外包标记,已取消不显示;进度栏按当天总数报共4单·已分3单·还没分1单,不再只报未分配数;已分配栏数字口径不变(共3单)");
+S.orderTab="today";S.orderDate="";closeModal();render();
+
+/* 297 已分配复制转发文本（Aki 2026-12-23：已分配里直接生成转发格式，自己复制发出去，不用再找Kiki） */
+S=JSON.parse(snap253);normalize();S.role="admin";S.driverId="d1";
+let tm297=addDays(t,1);
+let o297a=mk253({id:"cp297a",no:"NFW016601",source:"Klook",type:"接机",date:tm297,time:"15:35",seats:7,guest:"Grace leung",phone:"+85291092282",pax:3,from:"中部国际机场(NGO)",fromAddr:"",to:"名古屋希尔顿酒店",toAddr:"日本 名古屋 Sakae 1-3-3",flight:"CX530",sign:true,note:"舉牌請用姓氏「LEUNG」",status:"待分配",code:"I",driverId:"",vehicleId:""});
+let o297b=mk253({id:"cp297b",no:"AHV002570",source:"Klook",type:"送机",date:tm297,time:"06:15",seats:7,guest:"aliya amitra tjakraamidjaja",phone:"+628128881013",pax:4,from:"Best Western Plus Nagoya Sakae",fromAddr:"",to:"中部国际机场(NGO)",toAddr:"",flight:"",sign:false,note:"",status:"待分配",code:"I",driverId:"",vehicleId:""});
+let o297c=mk253({id:"cp297c",no:"26KK229004648",source:"KK",type:"接机",date:tm297,time:"12:30",seats:10,guest:"Kang Gyeongbok",phone:"+82-01033361726",pax:5,from:"中部国际机场(NGO)",fromAddr:"",to:"下吕",toAddr:"岐阜县下吕市萩原町西上田2148-1",flight:"KE745",sign:true,childSeat:2,cnDriver:true,note:"行李6件＋嬰兒車1台；兒童座椅2張",status:"待分配",code:"I",driverId:"",vehicleId:""});
+S.orders=[o297a,o297b,o297c];S.tab="orders";S.orderTab="assigned";S.orderDate=tm297;
+let asg297=vOrders();
+let grp297=_fwdGroups.find(g=>g.label==="I");
+let exp297a=["I ANFW016601","舉牌接機","訂單編號：ANFW016601","航班號碼：CX530 抵達時間："+tm297+" 15:35","計畫用車時間："+tm297+" 15:35","上車點：中部國際機場(NGO)","下車點：名古屋希爾頓酒店 日本 名古屋 Sakae 1-3-3","預訂人數：3人","車型：7座阿爾法","電話：+85291092282","姓名：Grace leung","備註：舉牌請用姓氏「LEUNG」"].join("\n");
+let ok297a=fwdText(o297a)===exp297a;
+let ok297b=fwdText(o297b).startsWith("I AAHV002570")&&fwdText(o297b).includes("送機")&&!fwdText(o297b).includes("航班號碼");
+let ok297c=fwdText(o297c).startsWith("I M26KK229004648")&&fwdText(o297c).includes("車型：10座海獅")&&fwdText(o297c).includes("航班號碼：KE745 抵達時間：");
+let ok297d=asg297.includes("copyFwdGroup(")&&asg297.includes("copyFwdOne('cp297a')")&&!!grp297&&grp297.ids.length===3;
+let ok297e=!fwdText(o297a).includes("¥")&&String(copyTextRobust).includes("copyFallbackModal")&&String(copyFallbackModal).includes("copyBox")&&String(copyFallbackModal).includes("execCommand");
+let ok297f=fwdText(o297c).includes("備註：兒童座椅×2；中文司機；行李6件＋嬰兒車1台")&&fwdText(o297a).includes("備註：舉牌請用姓氏「LEUNG」")&&!fwdText(o297b).includes("備註：");
+chk("297 已分配复制转发文本",ok297a&&ok297b&&ok297c&&ok297d&&ok297e&&ok297f,
+"已分配每组有「复制转发文本」按钮(预排组按全组登记、司机/外包组同样)、每卡有单单复制;生成文本与Kiki手工版逐字一致:Klook加A前缀/KK加M前缀、第一行代号+前缀号、舉牌接機/送機繁体、接机航班带抵達時間、7座寫阿爾法10座寫海獅、无航班不编时间、不带金额不写来源;備註必带:标志位的儿童座椅/中文司机+备注原文(举牌姓氏/行李等)合并成備註一行,备注里重复写座椅不重复列,没备注不写備註行,金额字样剔除;剪贴板失败弹文本框全选长按复制,不点了没反应");
 S.orderTab="today";S.orderDate="";closeModal();render();
 
 }catch(e){rows.push(["自测执行出错",false,String(e&&e.message||e)])}
