@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.23.7">
+<meta name="am-app-version" content="2026.12.23.8">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -333,6 +333,10 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 .pendfix .pendcodes{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(min-width:821px){.pendfix .pendcodes{grid-template-columns:repeat(10,minmax(0,1fr))}}
 .pendfix .pcode .times{font-size:10.5px}
+/* 2026-12-23 v2026.12.23.8 待分配栏已分完区：分配完的单不消失，置灰单独成区排在未分配后面，卡上带状态/司机/外包标记，不和未分配混（Aki：待分配里面分配完了也要显示） */
+.donezone{margin-top:20px;border-top:3px dashed var(--line);padding-top:4px}
+.donezone .pendcard{opacity:.58;filter:grayscale(.5)}
+.donezone .pendcard:hover,.donezone .pendcard:focus-within{opacity:.92;filter:none}
 .pcode{border:1px solid var(--line);border-radius:8px;padding:4px 6px;min-height:40px;background:var(--glass);line-height:1.3}
 .pcode b{font-size:15px}.pcode .times{display:block;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
 .pcode.has{border-color:var(--acc)}.pcode.empty{opacity:.55}
@@ -430,7 +434,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.23.7"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.23.8"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1063,13 +1067,24 @@ else if(S.orderTab==="pending"){let codes="ABCDEFGHIJ".split("");
 let pendAll=S.orders.filter(o=>o.status==="待分配"&&(!sel||o.date===sel));
 let codedN=pendAll.filter(o=>/^[A-J]$/.test(o.code||"")).length;
 let confirmN=S.orders.filter(o=>o.status==="待确认"&&(!sel||o.date===sel)).length;
-h+=`<div class="card pendbar"><div class="row"><h3 style="margin:0">A–J 预排进度${sel?"（"+esc(orderDateLabel(sel))+"）":"（全部日期）"}</h3><span class="sp"></span><b>已预排 ${codedN}单 · 还没预排 ${pendAll.length-codedN}单</b>${confirmN?`<span class="tag miss">待确认 ${confirmN}单</span>`:""}</div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>{let os=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);return `<div class="pcode${os.length?" has":" empty"}"><b>${c}</b> ${os.length}单<span class="times">${os.length?os.map(o=>`<span class="tline">${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""}</span>`).join(""):"—"}</span></div>`}).join("")}</div><div class="muted" style="margin-top:5px">${S.role==="admin"?"点卡片上的字母，这单就预排好、自动进「已分配」栏（按代号分组）；改代号/退回/派真司机去已分配栏操作。A–J是预排，还没派真司机。":"A–J是Aki的预排标记，预排好的单在「已分配」栏，还没派真司机。"}</div></div>`;
-h+=`<div class="pendfix" id="pendfix"><div class="row"><b>A–J 预排进度</b><span class="sp"></span><span>已预排 ${codedN}单 · 还没预排 ${pendAll.length-codedN}单</span></div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>{let os=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);return `<div class="pcode${os.length?" has":" empty"}"><b>${c}</b> ${os.length}单<span class="times">${os.length?os.map(o=>`<span class="tline">${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""}</span>`).join(""):"—"}</span></div>`}).join("")}</div></div>`;
+/* v2026.12.23.8 进度总数改按当天全部有效单算：派完的单不从总数里消失。已分=预排A-J+已派真司机/已外包/运行中/已完成（与已分配栏口径一致再加已完成），还没分=待分配没代号+待确认（Aki截图：19单只显示1单待分配、预排0，像其他单没了） */
+let dayAllP=S.orders.filter(o=>o.status!=="已取消"&&(!sel||o.date===sel));
+let doneP=S.orders.filter(o=>(["已分配","运行中","已外包","已完成"].includes(o.status)||(o.status==="待分配"&&/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
+let realDN=doneP.filter(o=>o.status!=="待分配").length;
+let leftN=dayAllP.length-doneP.length;
+let progTxt=`共 ${dayAllP.length}单 · 已分 ${doneP.length}单（预排 ${codedN}单 · 已派司机/外包 ${realDN}单）· 还没分 ${leftN}单`;
+h+=`<div class="card pendbar"><div class="row"><h3 style="margin:0">A–J 预排进度${sel?"（"+esc(orderDateLabel(sel))+"）":"（全部日期）"}</h3><span class="sp"></span><b>${progTxt}</b>${confirmN?`<span class="tag miss">待确认 ${confirmN}单</span>`:""}</div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>{let os=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);return `<div class="pcode${os.length?" has":" empty"}"><b>${c}</b> ${os.length}单<span class="times">${os.length?os.map(o=>`<span class="tline">${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""}</span>`).join(""):"—"}</span></div>`}).join("")}</div><div class="muted" style="margin-top:5px">${S.role==="admin"?"点卡片上的字母，这单就预排好、自动进「已分配」栏（按代号分组）；改代号/退回/派真司机去已分配栏操作。A–J是预排，还没派真司机。代号框只算还没派真司机的预排单；已经分完的单在本页下面「已分配（当天全部）」区置灰显示，不会消失。":"A–J是Aki的预排标记，预排好的单在「已分配」栏，还没派真司机。已经分完的单在本页下面「已分配（当天全部）」区置灰显示。"}</div></div>`;
+h+=`<div class="pendfix" id="pendfix"><div class="row"><b>A–J 预排进度</b><span class="sp"></span><span>${progTxt}</span></div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>{let os=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);return `<div class="pcode${os.length?" has":" empty"}"><b>${c}</b> ${os.length}单<span class="times">${os.length?os.map(o=>`<span class="tline">${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""}</span>`).join(""):"—"}</span></div>`}).join("")}</div></div>`;
 let os=S.orders.filter(o=>(o.status==="待确认"||(o.status==="待分配"&&!/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* 已点A–J预排的单进「已分配」栏，不再留在待分配（Aki 2026-12-21：分完了要跳到已分配） */
 let shownP=capSlice("pending"+(sel||"all"),os);
 let groupsP=[];shownP.forEach(o=>{let g=groupsP[groupsP.length-1];if(!g||g.date!==o.date)groupsP.push(g={date:o.date,os:[]});g.os.push(o)});
 h+=capNote("pending"+(sel||"all"),os.length,shownP.length)+(groupsP.map(g=>{let c10=g.os.filter(o=>o.seats===10),c7=g.os.filter(o=>o.seats===7),cO=g.os.filter(o=>o.seats!==10&&o.seats!==7);
-return `<h3 style="margin:12px 0 7px">${esc(orderDateLabel(g.date))} · ${os.filter(x=>x.date===g.date).length}单待分配</h3><div class="grid2"><div class="gsec g2"><h3>10座（${c10.length}单）</h3><div class="pendlist">${c10.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div><div class="gsec g1"><h3>7座（${c7.length}单）</h3><div class="pendlist">${c7.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div></div>${cO.length?`<div class="gsec g3"><h3>其他座数（${cO.length}单，别漏派）</h3><div class="pendlist">${cO.map(o=>pendingCard(o)).join("")}</div>`:""}`}).join("")||`<p class="grn">${sel?esc(orderDateLabel(sel)):""} 待分配全部分完了${codedN?"（已预排 "+codedN+"单在「已分配」栏）":""}${sel?"，点上面「全部日期」看全部日期":""}</p>`)}
+return `<h3 style="margin:12px 0 7px">${esc(orderDateLabel(g.date))} · ${os.filter(x=>x.date===g.date).length}单待分配</h3><div class="grid2"><div class="gsec g2"><h3>10座（${c10.length}单）</h3><div class="pendlist">${c10.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div><div class="gsec g1"><h3>7座（${c7.length}单）</h3><div class="pendlist">${c7.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div></div>${cO.length?`<div class="gsec g3"><h3>其他座数（${cO.length}单，别漏派）</h3><div class="pendlist">${cO.map(o=>pendingCard(o)).join("")}</div>`:""}`}).join("")||`<p class="grn">${sel?esc(orderDateLabel(sel)):""} 待分配全部分完了${doneP.length?"（已分 "+doneP.length+"单在下面「已分配（当天全部）」区置灰显示）":""}${sel?"，点上面「全部日期」看全部日期":""}</p>`);
+/* v2026.12.23.8 已分完的单在待分配页下面单独成区置灰显示（Aki：分配完了也要显示）：卡上本来就带状态签+司机名/车牌或外包名+预排代号，不改分配逻辑、不动数据，只多渲染这一区 */
+let shownD=capSlice("pendingDone"+(sel||"all"),doneP);
+let groupsD=[];shownD.forEach(o=>{let g=groupsD[groupsD.length-1];if(!g||g.date!==o.date)groupsD.push(g={date:o.date,os:[]});g.os.push(o)});
+h+=doneP.length?capNote("pendingDone"+(sel||"all"),doneP.length,shownD.length)+groupsD.map(g=>{let c10=g.os.filter(o=>o.seats===10),c7=g.os.filter(o=>o.seats===7),cO=g.os.filter(o=>o.seats!==10&&o.seats!==7);
+return `<div class="donezone"><h3 style="margin:10px 0 7px">已分配（当天全部）· ${esc(orderDateLabel(g.date))} · ${doneP.filter(x=>x.date===g.date).length}单已分完（置灰，不用再分）</h3><div class="grid2"><div><h3>10座（${c10.length}单）</h3><div class="pendlist">${c10.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div><div><h3>7座（${c7.length}单）</h3><div class="pendlist">${c7.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div></div>${cO.length?`<h3>其他座数（${cO.length}单）</h3><div class="pendlist">${cO.map(o=>pendingCard(o)).join("")}</div>`:""}</div>`}).join(""):""}
 else if(S.orderTab==="assigned"){let allA=S.orders.filter(o=>(["已分配","运行中","已外包"].includes(o.status)||(o.status==="待分配"&&/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* A–J预排单也进已分配栏按代号分组，不只显示派了真司机的（Aki 2026-12-21） */
 let codedA=allA.filter(o=>o.status==="待分配"),realA=allA.filter(o=>o.status!=="待分配");
 let shownC=capSlice("assignedCode"+(sel||"all"),codedA,120),shownA=capSlice("assigned"+(sel||"all"),realA,120),groups={};shownA.forEach(o=>{let k=o.status==="已外包"?("外包 "+(o.outsource||"未定")):(drv(o.driverId)?.name||"未定");(groups[k]=groups[k]||[]).push(o)});
@@ -7418,7 +7433,7 @@ let o291=mk253({id:"pend291",no:"PEND-291",date:tm291,time:"07:20",status:"待�
 let o291b=mk253({id:"pend291b",no:"PEND-291B",date:t,time:"06:00",status:"待分配",code:"A",driverId:"",vehicleId:""});
 S.orders=[o291,o291b];S.tab="orders";S.orderTab="pending";S.orderDate=tm291;
 let html291=vOrders();
-let bar291=html291.includes("A–J 预排进度")&&html291.includes("已预排 0单 · 还没预排 1单")&&html291.includes("看哪天订单")&&html291.includes("PEND-291")&&!html291.includes("PEND-291B");
+let bar291=html291.includes("A–J 预排进度")&&html291.includes("共 1单 · 已分 0单（预排 0单 · 已派司机/外包 0单）· 还没分 1单")&&html291.includes("看哪天订单")&&html291.includes("PEND-291")&&!html291.includes("PEND-291B");
 let card291=pendingCard(o291);
 let compact291=card291.includes("07:20")&&card291.includes("送机·10座")&&card291.includes("名古屋希尔顿酒店")&&card291.includes("中部机场 NGO")&&card291.includes("紧凑客人291")&&card291.includes("Klook")&&card291.includes("待补：")&&card291.includes("toggleCode('pend291','A')")&&card291.includes("toggleCode('pend291','J')")&&card291.includes("派真司机/外包")&&card291.includes("编辑订单")&&card291.includes("改时间")&&card291.includes("cancelOrder('pend291')")&&card291.includes("showDocs('pend291')");
 toggleCode("pend291","B");let on291=o291.code==="B"&&o291.status==="待分配"&&!o291.driverId&&!o291.vehicleId;
@@ -7427,12 +7442,12 @@ toggleCode("pend291","C");toggleCode("pend291","D");let switch291=o291.code==="D
 /* 分完跳已分配（Aki 2026-12-21）：预排后单离开待分配、进已分配按代号分组带退回按钮；退回后回待分配 */
 S.orderTab="pending";let pendAfter291=vOrders();
 S.orderTab="assigned";let asg291=vOrders();
-let move291=!pendAfter291.includes("PEND-291")&&pendAfter291.includes("已预排 1单")&&asg291.includes("预排 D")&&asg291.includes("PEND-291")&&asg291.includes("↩ 退回未分配");
+let move291=pendAfter291.includes("已分 1单（预排 1单")&&pendAfter291.includes("已分配（当天全部）")&&pendAfter291.indexOf("PEND-291")>pendAfter291.indexOf("已分配（当天全部）·")&&asg291.includes("预排 D")&&asg291.includes("PEND-291")&&asg291.includes("↩ 退回未分配");
 applyCode("pend291","");S.orderTab="pending";let back291=o291.code===""&&vOrders().includes("PEND-291");
 S.orderTab="assigned";let gone291=!vOrders().includes("PEND-291");S.orderTab="pending";
 let short291=shortPlace("中部国际空港 NGO T1")==="NGO T1"&&shortPlace("日本 名古屋 Sakae 1-3-3（名古屋希尔顿酒店）")==="名古屋希尔顿酒店";
 chk("291 待分配紧凑卡+A-J点选+分完进已分配",bar291&&compact291&&on291&&off291&&switch291&&short291&&move291&&back291&&gone291,
-"待分配顶部A-J进度栏每代号单数+已预排/还没预排数,选明天只看明天单(日期选择);紧凑卡一眼见时间/车型/简短上下车(希尔顿→NGO)/客人/来源/待补,卡上A-J十个字母直接点;点B预排不派真司机(状态仍待分配、无司机车辆),再点B取消,点C再点D改过去;预排完单离开待分配进已分配栏按代号分组(带↩退回未分配按钮,进度栏已预排数同步),点退回后单回待分配、已分配里消失;派真司机/外包/编辑/改时间留次要按钮,取消/受理书收进详情展开功能不丢");
+"待分配顶部A-J进度栏每代号单数+共几单/已分(预排+已派)/还没分数,选明天只看明天单(日期选择);紧凑卡一眼见时间/车型/简短上下车(希尔顿→NGO)/客人/来源/待补,卡上A-J十个字母直接点;点B预排不派真司机(状态仍待分配、无司机车辆),再点B取消,点C再点D改过去;预排完单离开未分配区进已分配栏按代号分组(带↩退回未分配按钮,进度栏已分数同步),同时在待分配页下面「已分配(当天全部)」区置灰留底,点退回后单回未分配区、已分配里消失;派真司机/外包/编辑/改时间留次要按钮,取消/受理书收进详情展开功能不丢");
 S.orderDate="";S.role="admin";S.driverId="d1";closeModal();render();
 
 /* 292 管理端订单区对齐Kiki工作台定版（Aki 2026-12-21：跟工作台做一样的） */
@@ -7450,8 +7465,8 @@ let badge292=vOrders().includes("（今天）还有 1 单没分"); /* 顶部数�
 S.orderDate="";setOrderTab("pending");let jump292=S.orderDate===tm292&&S.orderTab==="pending"; /* 没选日期点待分配默认落到明天 */
 let pend292=vOrders();
 let cols292=pend292.indexOf("10座（1单）")>-1&&pend292.indexOf("10座（1单）")<pend292.indexOf("7座（1单）")
-&&pend292.includes("TM-292A")&&pend292.includes("TM-292B")&&!pend292.includes("TM-292C")&&!pend292.includes("TD-292D")
-&&pend292.includes("已预排 1单")&&pend292.includes("Klook")&&pend292.includes("🔴")&&pend292.includes("待补：");
+&&pend292.includes("TM-292A")&&pend292.includes("TM-292B")&&pend292.indexOf("TM-292C")>pend292.indexOf("已分配（当天全部）·")&&!pend292.includes("TD-292D")
+&&pend292.includes("共 3单 · 已分 1单（预排 1单 · 已派司机/外包 0单）· 还没分 2单")&&pend292.includes("Klook")&&pend292.includes("🔴")&&pend292.includes("待补：");
 S.orderTab="assigned";let asg292=vOrders();
 let asgOk292=asg292.includes("预排 A")&&asg292.includes("TM-292C")&&asg292.includes("↩ 退回未分配")&&asg292.includes("pendcard");
 S.orderTab="today";S.orderDate=t;let tod292=vOrders();
@@ -7461,7 +7476,7 @@ let colOk292=col292.includes("待补（")&&col292.includes("已填好（")&&!col
 &&col292.indexOf("TM-292A")>-1&&col292.indexOf("TM-292A")<col292.indexOf("已填好（");
 S.orderTab="collect";S.orderDate="";setOrderTab("assigned");let asgDay292=S.orderDate===t;
 chk("292 订单区对齐Kiki工作台",badge292&&jump292&&cols292&&asgOk292&&todOk292&&colOk292&&asgDay292,
-"四栏今日→待分配→已分配→收集表(+全部/新建);待分配顶部数字跟所选日期(选今天算今天没分的1单),没选日期点待分配默认落到明天;待分配左10座右7座只显示还没分的,来源标签/🔴备注/待补标都在卡上,进度栏已预排数同步;已分配按代号分框紧凑卡带↩退回未分配;今日订单紧凑卡带司机改派/退回;收集表分待补/已填好两区,已取消不列");
+"四栏今日→待分配→已分配→收集表(+全部/新建);待分配顶部数字跟所选日期(选今天算今天没分的1单),没选日期点待分配默认落到明天;待分配左10座右7座上区只显示还没分的,已分完的(含预排)在下面已分配(当天全部)区置灰显示,来源标签/🔴备注/待补标都在卡上,进度栏按当天总数算已分/还没分;已分配按代号分框紧凑卡带↩退回未分配;今日订单紧凑卡带司机改派/退回;收集表分待补/已填好两区,已取消不列");
 S.orderTab="today";S.orderDate="";closeModal();render();
 
 /* 293 顶部数字跟随所选日期（Aki 2026-12-21：选择天数，待分配数字不变） */
@@ -7519,6 +7534,28 @@ S.orders=S.orders.filter(x=>x.id!=="ob295a"&&x.id!=="ob295b");
 r295.segs=JSON.parse(keepSeg295);S.role="admin";
 chk("295 段按名称自动绑单兜底",ok295a&&ok295b&&bound295.length===1,
 "手工段名称含客人姓名唯一命中自动绑单并同步订单完成；航班号同时命中两单有歧义不绑；回送段无客人/航班不绑（旧版手工段orderId全空、完成计数0）");
+
+/* 296 待分配页也显示已分完的单+进度按当天总数（Aki 2026-12-23：待分配里面分配完了也要显示；截图19单只剩1单、进度全0像其他单消失了） */
+S=JSON.parse(snap253);normalize();S.role="admin";S.driverId="d1";
+let tm296=addDays(t,1);
+S.orders=[
+mk253({id:"u296",no:"UNAS-296",date:tm296,time:"08:00",seats:7,status:"待分配",code:"",driverId:"",vehicleId:""}),
+mk253({id:"c296",no:"CODE-296",date:tm296,time:"09:00",seats:7,status:"待分配",code:"B",driverId:"",vehicleId:""}),
+mk253({id:"d296",no:"DRV-296",date:tm296,time:"10:00",seats:10,status:"已分配",code:"",driverId:"d1",vehicleId:"v1"}),
+mk253({id:"x296",no:"OUT-296",date:tm296,time:"11:00",seats:10,status:"已外包",code:"",driverId:"",vehicleId:"",outsource:"外包296"}),
+mk253({id:"z296",no:"CAN-296",date:tm296,time:"12:00",seats:7,status:"已取消",code:"",driverId:"",vehicleId:""})];
+S.tab="orders";S.orderTab="pending";S.orderDate=tm296;
+let pend296=vOrders();
+let dz296=pend296.indexOf("已分配（当天全部）·");
+let ok296a=pend296.includes("共 4单 · 已分 3单（预排 1单 · 已派司机/外包 2单）· 还没分 1单");
+let ok296b=dz296>-1&&pend296.includes("3单已分完")&&pend296.indexOf("UNAS-296")>-1&&pend296.indexOf("UNAS-296")<dz296
+&&pend296.indexOf("CODE-296")>dz296&&pend296.indexOf("DRV-296")>dz296&&pend296.indexOf("OUT-296")>dz296
+&&pend296.includes("外包 外包296")&&pend296.includes("预排 B")&&!pend296.includes("CAN-296");
+S.orderTab="assigned";let asg296=vOrders();
+let ok296c=asg296.includes('aria-label="已分配，'+orderDateLabel(tm296)+'共 3 单"')&&asg296.includes("DRV-296")&&asg296.includes("OUT-296");
+chk("296 待分配页显示已分完单+进度总数",ok296a&&ok296b&&ok296c,
+"待分配页上区只留还没分的,已分完的(预排B/已派司机/已外包)在下面「已分配(当天全部)」区置灰显示且带代号/司机/外包标记,已取消不显示;进度栏按当天总数报共4单·已分3单·还没分1单,不再只报未分配数;已分配栏数字口径不变(共3单)");
+S.orderTab="today";S.orderDate="";closeModal();render();
 
 }catch(e){rows.push(["自测执行出错",false,String(e&&e.message||e)])}
 window._selfTesting=false;window._pendingSync=null;
