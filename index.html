@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.23.4">
+<meta name="am-app-version" content="2026.12.23.5">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -327,6 +327,10 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 /* 2026-12-23 v2026.12.23.4 预排进度格式统一：一单一行「时间 接机/送机·N座」，手机上一行2个代号框，不再挤成一团断行（Aki截图说太乱） */
 .pcode .times .tline{display:block}
 @media(max-width:820px){.pendcodes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 2026-12-23 v2026.12.23.5 预排进度吸顶：订单页往下滑时进度条固定在顶部不走开（Aki要求）；吸住后自动收成紧凑条（只剩代号+单数，明细收起），不挡订单卡 */
+.pendbar{position:sticky;top:6px;z-index:35;background:var(--bg2);box-shadow:var(--shadow)}
+.pendbar.stuck .times,.pendbar.stuck .muted{display:none}
+@media(max-width:820px){.pendbar.stuck .pendcodes{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .pcode{border:1px solid var(--line);border-radius:8px;padding:4px 6px;min-height:40px;background:var(--glass);line-height:1.3}
 .pcode b{font-size:15px}.pcode .times{display:block;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
 .pcode.has{border-color:var(--acc)}.pcode.empty{opacity:.55}
@@ -424,7 +428,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.23.4"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.23.5"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -7871,6 +7875,8 @@ if(Date.now()-_lastAutoRefresh<15000)return"throttle"; /* 回前台短时间多�
 if(!canAutoRefresh()){_autoPending=true;armAutoTimer();return"deferred"}
 doAutoRefresh();return"started"}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)scheduleAutoRefresh()});
+/* v2026.12.23.5 预排进度条吸顶后收紧凑：滚动时给 .pendbar 切 stuck 类（纯显示，不重渲染、不打断操作） */
+addEventListener("scroll",()=>{let pb=document.querySelector(".pendbar");if(!pb)return;pb.classList.toggle("stuck",pb.getBoundingClientRect().top<=7)},{passive:true});
 window.addEventListener("focus",()=>scheduleAutoRefresh());
 window.addEventListener("pageshow",()=>scheduleAutoRefresh());
 document.addEventListener("touchstart",()=>{_touching=true},{passive:true});
