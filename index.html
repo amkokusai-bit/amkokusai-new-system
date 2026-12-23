@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.23.6">
+<meta name="am-app-version" content="2026.12.23.7">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -327,10 +327,12 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 /* 2026-12-23 v2026.12.23.4 预排进度格式统一：一单一行「时间 接机/送机·N座」，手机上一行2个代号框，不再挤成一团断行（Aki截图说太乱） */
 .pcode .times .tline{display:block}
 @media(max-width:820px){.pendcodes{grid-template-columns:repeat(2,minmax(0,1fr))}}
-/* 2026-12-23 v2026.12.23.6 预排进度固定显示改版：v.5用position:sticky在Aki手机上不稳（录屏实证：滑深了整条会消失）——改成单独一条固定小条：进度大条滑出屏幕后，顶部滑出小条显示各代号单数，大条本身不动、不变形 */
-.pendmini{position:fixed;top:6px;left:8px;right:8px;z-index:60;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:7px 10px;font-size:12.5px;box-shadow:var(--shadow);transform:translateY(-140%);transition:transform .18s ease;white-space:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
-.pendmini.on{transform:none}
-.pendmini b{color:var(--acc)}
+/* 2026-12-23 v2026.12.23.7 预排进度固定面板：Aki手机的浏览器里position:sticky不生效（系统自带的标签栏吸顶在录屏里也没吸住），只有position:fixed能稳稳钉住。v.6的固定小条只有数字、看着不方便——改成完整的固定面板：大条滑出屏幕后，顶部钉出同款进度面板（代号/单数/每单时间/接送/座数都有，排版紧凑），滑回顶部自动收起 */
+.pendfix{position:fixed;top:6px;left:8px;right:8px;z-index:60;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;box-shadow:var(--shadow);transform:translateY(-140%);transition:transform .18s ease;max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.pendfix.on{transform:none}
+.pendfix .pendcodes{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(min-width:821px){.pendfix .pendcodes{grid-template-columns:repeat(10,minmax(0,1fr))}}
+.pendfix .pcode .times{font-size:10.5px}
 .pcode{border:1px solid var(--line);border-radius:8px;padding:4px 6px;min-height:40px;background:var(--glass);line-height:1.3}
 .pcode b{font-size:15px}.pcode .times{display:block;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
 .pcode.has{border-color:var(--acc)}.pcode.empty{opacity:.55}
@@ -428,7 +430,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.23.6"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.23.7"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1062,7 +1064,7 @@ let pendAll=S.orders.filter(o=>o.status==="待分配"&&(!sel||o.date===sel));
 let codedN=pendAll.filter(o=>/^[A-J]$/.test(o.code||"")).length;
 let confirmN=S.orders.filter(o=>o.status==="待确认"&&(!sel||o.date===sel)).length;
 h+=`<div class="card pendbar"><div class="row"><h3 style="margin:0">A–J 预排进度${sel?"（"+esc(orderDateLabel(sel))+"）":"（全部日期）"}</h3><span class="sp"></span><b>已预排 ${codedN}单 · 还没预排 ${pendAll.length-codedN}单</b>${confirmN?`<span class="tag miss">待确认 ${confirmN}单</span>`:""}</div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>{let os=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);return `<div class="pcode${os.length?" has":" empty"}"><b>${c}</b> ${os.length}单<span class="times">${os.length?os.map(o=>`<span class="tline">${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""}</span>`).join(""):"—"}</span></div>`}).join("")}</div><div class="muted" style="margin-top:5px">${S.role==="admin"?"点卡片上的字母，这单就预排好、自动进「已分配」栏（按代号分组）；改代号/退回/派真司机去已分配栏操作。A–J是预排，还没派真司机。":"A–J是Aki的预排标记，预排好的单在「已分配」栏，还没派真司机。"}</div></div>`;
-h+=`<div class="pendmini" id="pendmini"><b>预排</b> ${codes.map(c=>{let n=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&(!sel||o.date===sel)).length;return `${c} <b>${n}</b>`}).join(" · ")} ｜ 还没预排 <b>${pendAll.length-codedN}</b>单</div>`;
+h+=`<div class="pendfix" id="pendfix"><div class="row"><b>A–J 预排进度</b><span class="sp"></span><span>已预排 ${codedN}单 · 还没预排 ${pendAll.length-codedN}单</span></div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>{let os=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);return `<div class="pcode${os.length?" has":" empty"}"><b>${c}</b> ${os.length}单<span class="times">${os.length?os.map(o=>`<span class="tline">${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""}</span>`).join(""):"—"}</span></div>`}).join("")}</div></div>`;
 let os=S.orders.filter(o=>(o.status==="待确认"||(o.status==="待分配"&&!/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* 已点A–J预排的单进「已分配」栏，不再留在待分配（Aki 2026-12-21：分完了要跳到已分配） */
 let shownP=capSlice("pending"+(sel||"all"),os);
 let groupsP=[];shownP.forEach(o=>{let g=groupsP[groupsP.length-1];if(!g||g.date!==o.date)groupsP.push(g={date:o.date,os:[]});g.os.push(o)});
@@ -7876,8 +7878,8 @@ if(Date.now()-_lastAutoRefresh<15000)return"throttle"; /* 回前台短时间多�
 if(!canAutoRefresh()){_autoPending=true;armAutoTimer();return"deferred"}
 doAutoRefresh();return"started"}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)scheduleAutoRefresh()});
-/* v2026.12.23.6 预排进度固定小条：进度大条滑出屏幕后显示顶部固定小条（纯显示切换，不重渲染、不打断操作） */
-addEventListener("scroll",()=>{let pb=document.querySelector(".pendbar"),pm=document.getElementById("pendmini");if(!pb||!pm)return;pm.classList.toggle("on",pb.getBoundingClientRect().bottom<0)},{passive:true});
+/* v2026.12.23.7 预排进度固定面板：进度大条滑出屏幕后显示顶部固定面板（纯显示切换，不重渲染、不打断操作） */
+addEventListener("scroll",()=>{let pb=document.querySelector(".pendbar"),pm=document.getElementById("pendfix");if(!pb||!pm)return;pm.classList.toggle("on",pb.getBoundingClientRect().bottom<0)},{passive:true});
 window.addEventListener("focus",()=>scheduleAutoRefresh());
 window.addEventListener("pageshow",()=>scheduleAutoRefresh());
 document.addEventListener("touchstart",()=>{_touching=true},{passive:true});
