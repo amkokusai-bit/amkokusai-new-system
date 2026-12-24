@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.24.15">
+<meta name="am-app-version" content="2026.12.24.16">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -489,7 +489,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.24.15"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.24.16"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -930,7 +930,7 @@ function asgSelOrders(){return [..._asgSel].map(id=>ord(id)).filter(Boolean).sor
 function asgBatchPrint(){let os=asgSelOrders();if(!os.length){toast("先勾选订单，或点「一键全选」");return}guardBatch(os.length,"已选受理书+指示书",()=>printDocs(os))}
 /* 转发文本（v2026.12.23.9，Aki 2026-12-23定版：已分配里直接生成、自己复制发出去；与Kiki手工发给司机/外包的格式一致）：
    订单号按来源加前缀——Klook加A、KK加M且原号里的KK换成MM（看不出是KK）、其他来源不加；不带任何金额、不写来源名称；
-   第一行=组名（预排代号/司机名/外包名）+空格+前缀订单号；备注里混进的金额字样自动剔除，防转发漏价
+   第一行只写前缀订单号，不带组名/司机名/外包名（v2026.12.24.16改，Aki：复制下来是发给司机的，为什么还有我的名字）；备注里混进的金额字样自动剔除，防转发漏价
    v2026.12.23.10 补强（Aki复制J组QZV308974发现）：備註逐段过滤——内部工作备注（异常待确认/建议/不要猜/录单/工作台/代号/待绑/待确认/车型原文等）
    整段剔除、来源字样（Klook/KK/客路）绝不出现、儿童座椅重复只留一次、WhatsApp账号单独提取、邮箱/联系段不带出；
    地址走 fwdShortAddr 简化：英式长地址整理成「地点名（区+町名+番地）」简短写法
@@ -995,11 +995,11 @@ if(s&&!parts.includes(s))parts.push(s)});
 }
 return parts.join("；")}
 function fwdLabel(o){return o.code||(o.driverId?(drv(o.driverId)?.name||""):"")||o.outsource||""}
-function fwdText(o,label){let pno=fwdNo(o),lb=label==null?fwdLabel(o):label,note=fwdNote(o);
+function fwdText(o,label){let pno=fwdNo(o),note=fwdNote(o); /* label参数保留兼容旧调用，但不再拼进文本：复制出去是发给司机/外包的，第一行只留订单号，不带分组名/司机名/外包名（Aki 2026-12-24反馈「杜 AGVX293506」里不该有他的名字） */
 let typeLine=o.type==="接机"?(o.sign?"舉牌接機":"接機"):o.type==="送机"?"送機":o.type==="包车"?"包車":o.type;
 let flightLine=o.flight?("航班號碼："+o.flight+(o.type==="接机"?(" 抵達時間："+o.date+" "+o.time):"")):"";
 let seatLine=o.seats===7?"7座阿爾法":o.seats===10?"10座海獅":(o.seats?o.seats+"座":"");
-return [(lb?lb+" ":"")+pno,typeLine,"訂單編號："+pno,flightLine,"計畫用車時間："+o.date+" "+o.time,"上車點："+fwdShortAddr(mergePlace(o.from,o.fromAddr)),"下車點："+fwdShortAddr(mergePlace(o.to,o.toAddr)),"預訂人數："+(o.pax||"")+"人","車型："+seatLine,"電話："+(o.phone||""),"姓名："+(o.guest||""),note?("備註："+note):""].filter(x=>x!=="").join("\n")}
+return [pno,typeLine,"訂單編號："+pno,flightLine,"計畫用車時間："+o.date+" "+o.time,"上車點："+fwdShortAddr(mergePlace(o.from,o.fromAddr)),"下車點："+fwdShortAddr(mergePlace(o.to,o.toAddr)),"預訂人數："+(o.pax||"")+"人","車型："+seatLine,"電話："+(o.phone||""),"姓名："+(o.guest||""),note?("備註："+note):""].filter(x=>x!=="").join("\n")}
 /* 复制：优先 navigator.clipboard 并明确提示「已复制」；iPhone浏览器不给权限/失败时弹文本框（已全选并尝试自动复制），
    用户长按就能复制，不能点了没反应 */
 function copyTextRobust(txt,okMsg){let done=()=>toast(okMsg||"已复制，可直接粘贴发送");
