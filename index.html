@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.24.12">
+<meta name="am-app-version" content="2026.12.24.13">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -334,15 +334,17 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 @media(min-width:821px){.pendfix .pendcodes{grid-template-columns:repeat(10,minmax(0,1fr))}}
 .pendfix .pcode .times{font-size:10.5px}
 /* 2026-12-24 v2026.12.24.12 已分配页左侧A–J字母导航（Aki：左侧放上ABCD序号，点一下直接跳过去）：窄条固定，不挤占卡片宽度；点字母平滑滚到该预排组并短暂高亮；没单的代号置灰点不动 */
-.codenav{position:fixed;left:200px;top:50%;transform:translateY(-50%);z-index:55;display:flex;flex-direction:column;gap:2px;background:var(--glass);backdrop-filter:blur(18px) saturate(1.7);-webkit-backdrop-filter:blur(18px) saturate(1.7);border:1px solid var(--line);border-radius:99px;padding:4px 2px;box-shadow:var(--shadow)}
-.codenav-b{min-height:26px;width:26px;padding:0;border-radius:99px;font-size:12.5px;line-height:1;background:transparent;border-color:transparent;box-shadow:none;color:var(--txt)}
+/* 2026-12-24 v2026.12.24.13 修字母条变巨型毛玻璃柱（Aki截图）：根源是生成HTML用了<nav>标签，撞上全局侧栏样式 nav{height:100vh…} + nav button{flex:1 1 16%}把字母撑满全屏 + nav:before/:after把站名副标题塞进条里。修：标签改div（见vOrders的codeNavHTML），CSS再逐项写死重置（height:auto/flex:none/伪元素content:none）；条宽30px，贴内容区左缘（侧栏196px+main左内边距16px，卡片起于212px，条放182–212px不压卡片），半透明弱模糊不抢眼 */
+.codenav{position:fixed;left:182px;top:50%;transform:translateY(-50%);z-index:55;display:flex;flex-direction:column;align-items:center;gap:2px;width:30px;height:auto;min-height:0;max-height:94vh;overflow:visible;grid-row:auto;background:var(--glass);backdrop-filter:blur(10px) saturate(1.4);-webkit-backdrop-filter:blur(10px) saturate(1.4);border:1px solid var(--line);border-radius:99px;padding:4px 0;box-shadow:var(--shadow);box-sizing:border-box}
+.codenav:before,.codenav:after{content:none!important;display:none!important}
+.codenav-b{flex:none;min-height:26px;height:26px;width:26px;padding:0;border-radius:99px;font-size:12.5px;line-height:1;background:transparent;border-color:transparent;box-shadow:none;color:var(--txt);text-align:center;white-space:nowrap}
 .codenav-b:hover{transform:none;background:var(--card2)}
 .codenav-b.off{opacity:.32;color:var(--mut);cursor:default}
 .codenav-b.off:hover{background:transparent}
 .codegrp{scroll-margin-top:84px;border-radius:12px}
 .codegrp.flash{animation:codeflash 1.5s ease}
 @keyframes codeflash{0%,55%{background:rgba(251,191,36,.20);box-shadow:0 0 0 2px var(--warn)}100%{background:transparent;box-shadow:none}}
-@media(max-width:820px){.codenav{left:1px;padding:3px 1px}.codenav-b{min-height:23px;width:21px;font-size:11px}.codegrp{scroll-margin-top:10px}}
+@media(max-width:820px){.codenav{left:2px;width:24px;padding:3px 0}.codenav-b{min-height:23px;height:23px;width:21px;font-size:11px}.codegrp{scroll-margin-top:10px}}
 /* 2026-12-23 v2026.12.23.8 待分配栏已分完区：分配完的单不消失，置灰单独成区排在未分配后面，卡上带状态/司机/外包标记，不和未分配混（Aki：待分配里面分配完了也要显示） */
 .donezone{margin-top:20px;border-top:3px dashed var(--line);padding-top:4px}
 .donezone .pendcard{opacity:.58;filter:grayscale(.5)}
@@ -486,7 +488,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.24.12"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.24.13"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1278,7 +1280,7 @@ else if(S.orderTab==="assigned"){_fwdGroups=[];let allA=S.orders.filter(o=>(["�
 let codedA=allA.filter(o=>o.status==="待分配"),realA=allA.filter(o=>o.status!=="待分配");
 let shownC=capSlice("assignedCode"+(sel||"all"),codedA,120),shownA=capSlice("assigned"+(sel||"all"),realA,120),groups={};shownA.forEach(o=>{let k=o.status==="已外包"?("外包 "+(o.outsource||"未定")):(drv(o.driverId)?.name||"未定");(groups[k]=groups[k]||[]).push(o)});
 let codeGroups="ABCDEFGHIJ".split("").map(c=>[c,shownC.filter(o=>o.code===c)]).filter(x=>x[1].length);
-let codeNavHTML=codedA.length?`<nav class="codenav" aria-label="代号快速跳转">${"ABCDEFGHIJ".split("").map(c=>{let has=codeGroups.some(g=>g[0]===c);return has?`<button class="codenav-b" onclick="jumpCode('${c}')" aria-label="跳到预排${c}组">${c}</button>`:`<button class="codenav-b off" disabled aria-label="预排${c}组暂无单">${c}</button>`}).join("")}</nav>`:"";
+let codeNavHTML=codedA.length?`<div class="codenav" role="navigation" aria-label="代号快速跳转">${"ABCDEFGHIJ".split("").map(c=>{let has=codeGroups.some(g=>g[0]===c);return has?`<button class="codenav-b" onclick="jumpCode('${c}')" aria-label="跳到预排${c}组">${c}</button>`:`<button class="codenav-b off" disabled aria-label="预排${c}组暂无单">${c}</button>`}).join("")}</div>`:"";
 h+=(sel?`<h3 style="margin:10px 0 8px">${esc(orderDateLabel(sel))} 已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`:`<h3 style="margin:10px 0 8px">已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`)
 +(S.role==="admin"&&allA.length?asgSelBar(allA.map(o=>o.id)):"")
 +capNote("assignedCode"+(sel||"all"),codedA.length,shownC.length)
