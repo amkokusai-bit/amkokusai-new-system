@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.24.6">
+<meta name="am-app-version" content="2026.12.24.7">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -341,8 +341,6 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 /* 2026-12-24 v2026.12.24.6 预排进度框里已派单置灰行：分配完的单在代号框里也看得见（Aki：分配完的也要能看到） */
 .pcode .times .tline.pdone{opacity:.55}
 .pcode .pdone-n{font-size:10.5px;color:var(--mut);font-weight:normal}
-.penddone{margin-top:6px;border-top:1px dashed var(--line);padding-top:5px;font-size:11px;color:var(--mut);line-height:1.35}
-.penddone .tline{display:block;opacity:.75}
 .pendlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(370px,100%),1fr));gap:8px;align-items:start}
 .pendcard{padding:8px 10px;margin:0;line-height:1.45}
 .pendtop{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
@@ -465,7 +463,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.24.6"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.24.7"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -988,22 +986,23 @@ if(!os.length){toast(runN?"已选都是运行中单，司机已出发，不能�
 confirmBox("批量退回未分配 "+os.length+"单？预排代号/司机/车辆/外包全部解除，回到待分配"+(runN?"；运行中"+runN+"单不退回":"")+"。已派司机端会收到取消分配通知。","批量退回",()=>{
 if(DB_MODE==="db"){let warns=[];
 dbWriteRun("批量退回待分配",async()=>{for(let o of os){let oldDriverId=o.driverId||o.pendingDriverId||"";
-let patch={status:"pending_assignment",driver_id:null,vehicle_id:null,outsourcer_id:null,dispatch_code:null};dbClearActuals(o,patch);
+let patch={status:"pending_assignment",driver_id:null,vehicle_id:null,outsourcer_id:null};dbClearActuals(o,patch);
 await dbPatchOrder(o,patch);
 try{await dbClearOutAmt(o)}catch(e){warns.push(o.no+"旧外包金额没清掉")}
 if(oldDriverId){try{await dbNotifyDriver(oldDriverId,o.id,"unassigned","🟡 订单已取消分配（退回待分配），暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）")}catch(e){warns.push(o.no+"司机通知没发出去，请电话告诉原司机")}}}
 _asgSel.clear()},
 ()=>"✔ 已批量退回"+os.length+"单到待分配并写入数据库、读回确认"+(warns.length?"（⚠"+warns.join("；")+"）":""));return}
 os.forEach(o=>{notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已取消分配（退回待分配），暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");
-o.status="待分配";o.driverId="";o.vehicleId="";o.outsource="";o.outAmt=0;o.code="";o.selfAdded=false;o.pendingDriverId="";
+o.status="待分配";o.driverId="";o.vehicleId="";o.outsource="";o.outAmt=0;o.selfAdded=false;o.pendingDriverId="";
 o.history.push({at:nowStr(),who:"Aki",what:"批量退回待分配"})});
 _asgSel.clear();save();render();toast("已批量退回"+os.length+"单到待分配")})}
 function asgSelBar(allIds){let n=asgSelOrders().length;
 return `<div class="card row" style="position:sticky;top:52px;z-index:5"><b>一键选择</b><button onclick="asgSelAll(${JSON.stringify(allIds)})">☑ 一键全选（${allIds.length}单）</button><button class="ghost" onclick="asgSelClear()">取消全选</button><span class="tag ${n?"ok":"st"}">已选 ${n}单</span><span class="sp"></span><button class="ghost" onclick="asgBatchCopy()">复制转发文本</button><button class="ghost" onclick="asgBatchPrint()">批量打印受理书/指示书</button><button class="warn" onclick="asgBatchUnassign()">↩ 批量退回未分配</button><button onclick="asgBatchDispatchUI()">🚐 一键派真司机/外包</button></div>`}
 /* 已分配一键派真司机/外包（Aki 2026-12-22）：勾选多单一次派给同一司机+车辆或同一外包，不用逐单点。
    选择界面/警告口径/写入字段与逐单派完全一致（dispatchUI2/doDispatch/doOutsource、正式模式 dbDoDispatch/dbDoOutsource）：
-   派司机写 status=assigned+driver_id+vehicle_id+dispatch_code=null+outsourcer_id=null 并清旧外包金额；
-   派外包写 status=outsourced+outsourcer_id+driver_id/vehicle_id=null+dispatch_code=null 并写每单外包金额。
+   派司机写 status=assigned+driver_id+vehicle_id+outsourcer_id=null 并清旧外包金额；
+   派外包写 status=outsourced+outsourcer_id+driver_id/vehicle_id=null 并写每单外包金额。
+   v2026.12.24.7 起派单/外包/退回都保留 dispatch_code 不清：已派单永远留在原A–J代号框里置灰显示，退回后也带代号回预排框。
    运行中/已完成/已取消/待确认的单不批量派，点到先明说、整批不写，防打断司机正在跑的段 */
 function asgBatchDispatchUI(){if(!requirePerm("dispatch"))return;let os=asgSelOrders();
 if(!os.length){toast("先勾选订单，或点「一键全选」");return}
@@ -1014,7 +1013,7 @@ let ds=S.drivers.slice().sort((a,b)=>(a.status==="在职"?0:1)-(b.status==="在�
 let vs=S.vehicles.slice().sort((a,b)=>(a.status==="可派"?0:1)-(b.status==="可派"?0:1)||a.seats-b.seats);
 openModal(`<h3>一键分配 ${os.length}单（同一司机+车辆 / 同一外包）</h3>
 <div>${os.map(o=>esc(o.date.slice(5))+" "+esc(o.time)+" "+esc(o.type)+"·"+o.seats+"座 "+esc(o.no)+" "+esc(o.guest||"")).join("<br>")}</div>
-<p class="muted">确认一次，所选 ${os.length} 单一次性派给下面选的司机+车辆（或外包公司），预排代号自动清除。车型不一致只提醒不禁止；过期车辆强提醒。Kiki不派单。</p>
+<p class="muted">确认一次，所选 ${os.length} 单一次性派给下面选的司机+车辆（或外包公司），预排代号保留，派完仍在原代号框里置灰显示。车型不一致只提醒不禁止；过期车辆强提醒。Kiki不派单。</p>
 <label>司机（必选）</label><select id="dpD"><option value="">— 请选择司机 —</option>${ds.map(d=>`<option value="${d.id}">${esc(d.name)}（${esc(d.status)} · ${esc(os[0].date.slice(5))}已派${dLoad(d)}单）</option>`).join("")}</select>
 <label>车辆（必选）</label><select id="dpV"><option value="">— 请选择车辆 —</option>${vs.map(v=>`<option value="${v.id}">${esc(v.plate)} ${v.seats}座 ${esc(v.status)} 车检${esc(v.shaken)}</option>`).join("")}</select>
 <button class="mainbtn" onclick="asgBatchDoDispatch()">一键派给自己司机（${os.length}单）</button><hr>
@@ -1041,7 +1040,7 @@ if(warns.length){confirmBox(warns.join("；")+"。仍要继续一键派单 "+tod
 asgBatchDispatchRun(todo,driverId,v.id,skipN)}
 function asgBatchDispatchRun(os,driverId,vehicleId,skipN){let v=veh(vehicleId),dn=drv(driverId)?.name||"",vp=v?.plate||"";
 if(DB_MODE==="db"){let warns=[];
-dbWriteRun("一键派单",async()=>{for(let o of os){let patch={status:"assigned",driver_id:driverId,vehicle_id:vehicleId,dispatch_code:null,outsourcer_id:null};dbClearActuals(o,patch);
+dbWriteRun("一键派单",async()=>{for(let o of os){let patch={status:"assigned",driver_id:driverId,vehicle_id:vehicleId,outsourcer_id:null};dbClearActuals(o,patch);
 await dbPatchOrder(o,patch);
 try{await dbClearOutAmt(o)}catch(e){warns.push(o.no+"旧外包金额没清掉")}}
 _asgSel.clear();closeModal()},
@@ -1052,24 +1051,24 @@ else if(oldDriver===driverId&&oldVeh&&oldVeh!==vehicleId)notifyDriver(o,driverId
 if(o.driverNotice&&o.driverNotice.driverId===driverId&&oldDriver!==driverId)delete o.driverNotice;
 clearRead(Object.assign({},o,{driverId}));
 if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);
-o.driverId=driverId;o.vehicleId=vehicleId;o.code="";o.status="已分配";o.outsource="";o.outAmt=0;o.seen=false;o.selfAdded=false;o.pendingDriverId="";
+o.driverId=driverId;o.vehicleId=vehicleId;o.status="已分配";o.outsource="";o.outAmt=0;o.seen=false;o.selfAdded=false;o.pendingDriverId="";
 o.history.push({at:nowStr(),who:"Aki",what:"一键派单 "+dn+" / "+vp})});
 _asgSel.clear();save();closeModal();render();toast("已一键分配"+os.length+"单给 "+dn+" / "+vp+(skipN?"（另"+skipN+"单已跳过）":""))}
 function asgBatchDoOutsource(){if(!requirePerm("dispatch"))return;let amt=+$("#dpAmt").value;if(!(amt>0)||amt>100000000){toast("外包金额要填大于0且不超1亿的数字");return}if(amtOverDb(amt)){toast("🔴 外包金额超1000万，数据库会拦截，未保存");return}
 let name=$("#dpO").value;if(!name){toast("先在设置里增加外包公司，再派外包");return}
 let os=asgSelOrders(),todo=os.filter(o=>!(o.status==="已外包"&&o.outsource===name&&o.outAmt===amt)),skipN=os.length-todo.length;
 if(!todo.length){closeModal();toast("所选单都已是该外包公司/金额，无需重复派");return}
-confirmBox("把所选 "+todo.length+" 单一次性派给外包「"+name+"」，每单外包金额 "+yen(amt)+"？预排代号自动清除。","一键派外包",()=>asgBatchOutsourceRun(todo,name,amt,skipN))}
+confirmBox("把所选 "+todo.length+" 单一次性派给外包「"+name+"」，每单外包金额 "+yen(amt)+"？预排代号保留。","一键派外包",()=>asgBatchOutsourceRun(todo,name,amt,skipN))}
 function asgBatchOutsourceRun(os,name,amt,skipN){
 if(DB_MODE==="db"){let oid=dbSourceId(name,["outsourcer","both"]);
 if(!oid){toast("🔴 外包公司「"+name+"」不在数据库来源表里，未保存。先把外包公司加进数据库 sources（kind=outsourcer/both）再派外包");return}
 let warns=[];
-dbWriteRun("一键派外包",async()=>{for(let o of os){let patch={status:"outsourced",outsourcer_id:oid,driver_id:null,vehicle_id:null,dispatch_code:null};dbClearActuals(o,patch);
+dbWriteRun("一键派外包",async()=>{for(let o of os){let patch={status:"outsourced",outsourcer_id:oid,driver_id:null,vehicle_id:null};dbClearActuals(o,patch);
 await dbPatchOrder(o,patch);
 try{await dbSaveAmounts(o.id,{outsourcer_amount:amt})}catch(e){warns.push(o.no+"外包金额写入失败")}}
 _asgSel.clear();closeModal()},
 ()=>"✔ 已一键派外包"+os.length+"单并写入数据库、读回确认："+name+" 每单"+yen(amt)+(skipN?"（另"+skipN+"单原本就是该外包/金额，已跳过）":"")+(warns.length?"（⚠"+warns.join("；")+"，请在收集表补录）":""));return}
-os.forEach(o=>{if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已派外包，不用去了："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");o.outsource=name;o.outAmt=amt;o.status="已外包";o.code="";o.driverId="";o.vehicleId="";o.selfAdded=false;o.pendingDriverId="";
+os.forEach(o=>{if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已派外包，不用去了："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");o.outsource=name;o.outAmt=amt;o.status="已外包";o.driverId="";o.vehicleId="";o.selfAdded=false;o.pendingDriverId="";
 o.history.push({at:nowStr(),who:"Aki",what:"一键派外包 "+name+" "+yen(amt)+"，自动生成外包记录进结算"})});
 _asgSel.clear();save();closeModal();render();toast("已一键派外包"+os.length+"单："+name+" 每单"+yen(amt)+(skipN?"（另"+skipN+"单已跳过）":""))}
 /* 待分配紧凑卡（2026-12-21 Aki：照Kiki工作台，一屏多单）：时间/车型/简短上下车/客人/来源/待补一眼看清，
@@ -1178,9 +1177,10 @@ return `<div class="card"><div class="row"><b>看哪天订单</b>${quick.map(([d
 function setOrderTab(tab){if(tab==="pending"&&S.orderTab!=="pending"&&!_isDateStr(S.orderDate))S.orderDate=addDays(today(),1);
 if(tab==="assigned"&&!_isDateStr(S.orderDate))S.orderDate=today(); /* 没选日期时:待分配默认落明天(先分明天的单)、已分配默认今天;已选了哪天就保留哪天,不把人拽走,数字和列表都跟所选日期(Aki 2026-12-21:选择天数待分配数字不变是bug) */
 S.orderTab=tab;save();render()}
-/* v2026.12.24.6 预排进度面板（大面板+滑出固定面板共用这两个函数，两处永远同步）：
-   代号框里除了预排单，把该代号已派真司机/外包/运行中/已完成的单也置灰列在后面（行尾带司机名或「外包」）；
-   派单时系统会清掉代号（dispatch_code=null），没代号可归的已派单在代号框下面单列一条置灰名单，免得派完像消失（Aki 2026-12-24：分配完的也要能看到） */
+/* 预排进度面板（大面板+滑出固定面板共用这两个函数，两处永远同步）：
+   代号框里除了预排单，把该代号已派真司机/外包/运行中/已完成的单也置灰列在后面（行尾带司机名或「外包」）。
+   v2026.12.24.7：派单/外包/退回都保留代号，已派单只在原代号框里置灰显示；v.6 加在代号框下面的置灰名单条已按 Aki 要求整条删掉；
+   历史已派单代号早被清掉、无代号可归，不回填不编造（Aki 2026-12-24：分配完的也要能看到） */
 function pendDoneTag(o){return o.status==="已外包"?("外包"+(o.outsource?" "+o.outsource:"")):(o.status==="已完成"?"已完成":((drv(o.driverId)||{}).name||"已派司机"))}
 function pendLineHTML(o,sel){return `${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""}`}
 function pendBoxHTML(c,sel){let inDay=o=>(!sel||o.date===sel);
@@ -1188,9 +1188,6 @@ let pre=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&inDay(o)).sort((a
 let done=S.orders.filter(o=>o.code===c&&["已分配","运行中","已外包","已完成"].includes(o.status)&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
 let tot=pre.length+done.length;
 return `<div class="pcode${tot?" has":" empty"}"><b>${c}</b> ${pre.length}单${done.length?`<span class="pdone-n">（已派 ${done.length}）</span>`:""}<span class="times">${tot?pre.map(o=>`<span class="tline">${pendLineHTML(o,sel)}</span>`).join("")+done.map(o=>`<span class="tline pdone">${pendLineHTML(o,sel)} · ${esc(pendDoneTag(o))}</span>`).join(""):"—"}</span></div>`}
-function pendDoneStripHTML(sel){let list=S.orders.filter(o=>["已分配","运行中","已外包","已完成"].includes(o.status)&&!/^[A-J]$/.test(o.code||"")&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
-if(!list.length)return "";
-return `<div class="penddone">已派司机/外包（派单时没记代号，共 ${list.length}单）：${list.map(o=>`<span class="tline">${pendLineHTML(o,sel)} · ${esc(pendDoneTag(o))}</span>`).join("")}</div>`}
 function vOrders(){let t=today();let sel=_isDateStr(S.orderDate)?S.orderDate:"";
 /* 顶部三个数字跟随当前选中日期(选哪天算哪天,切换立刻变);今日订单未选日期=今天,其余页选了「全部日期」=全部日期合计。口径与各栏列表一致:待分配=还没分的(待确认+待分配未预排),已分配=预排+已派/运行中,收集表=待补 */
 let bd=sel||(S.orderTab==="today"?t:""),inBd=o=>!bd||o.date===bd,bdLb=bd?orderDateLabel(bd):"全部日期";
@@ -1216,8 +1213,8 @@ let doneP=S.orders.filter(o=>(["已分配","运行中","已外包","已完成"].
 let realDN=doneP.filter(o=>o.status!=="待分配").length;
 let leftN=dayAllP.length-doneP.length;
 let progTxt=`共 ${dayAllP.length}单 · 已分 ${doneP.length}单（预排 ${codedN}单 · 已派司机/外包 ${realDN}单）· 还没分 ${leftN}单`;
-h+=`<div class="card pendbar"><div class="row"><h3 style="margin:0">A–J 预排进度${sel?"（"+esc(orderDateLabel(sel))+"）":"（全部日期）"}</h3><span class="sp"></span><b>${progTxt}</b>${confirmN?`<span class="tag miss">待确认 ${confirmN}单</span>`:""}</div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>pendBoxHTML(c,sel)).join("")}</div>${pendDoneStripHTML(sel)}<div class="muted" style="margin-top:5px">${S.role==="admin"?"点卡片上的字母，这单就预排好、自动进「已分配」栏（按代号分组）；改代号/退回/派真司机去已分配栏操作。A–J是预排，还没派真司机。代号框里置灰的行是这个代号已派司机/外包的单；派单时没记下代号的已派单，列在代号框下面那条里；本页下面「已分配（当天全部）」区也全都有，不会消失。":"A–J是Aki的预排标记，预排好的单在「已分配」栏，还没派真司机。已派完的单在代号框里置灰显示（没记代号的列在框下面那条里），本页下面「已分配（当天全部）」区也有。"}</div></div>`;
-h+=`<div class="pendfix" id="pendfix"><div class="row"><b>A–J 预排进度</b><span class="sp"></span><span>${progTxt}</span></div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>pendBoxHTML(c,sel)).join("")}</div>${pendDoneStripHTML(sel)}</div>`;
+h+=`<div class="card pendbar"><div class="row"><h3 style="margin:0">A–J 预排进度${sel?"（"+esc(orderDateLabel(sel))+"）":"（全部日期）"}</h3><span class="sp"></span><b>${progTxt}</b>${confirmN?`<span class="tag miss">待确认 ${confirmN}单</span>`:""}</div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>pendBoxHTML(c,sel)).join("")}</div><div class="muted" style="margin-top:5px">${S.role==="admin"?"点卡片上的字母，这单就预排好、自动进「已分配」栏（按代号分组）；改代号/退回/派真司机去已分配栏操作。A–J是预排，还没派真司机。代号框里置灰的行是这个代号已派司机/外包的单（派单保留代号，永远留在原代号框里）；本页下面「已分配（当天全部）」区也全都有，不会消失。":"A–J是Aki的预排标记，预排好的单在「已分配」栏，还没派真司机。已派完的单在原代号框里置灰显示，本页下面「已分配（当天全部）」区也有。"}</div></div>`;
+h+=`<div class="pendfix" id="pendfix"><div class="row"><b>A–J 预排进度</b><span class="sp"></span><span>${progTxt}</span></div><div class="pendcodes" style="margin-top:6px">${codes.map(c=>pendBoxHTML(c,sel)).join("")}</div></div>`;
 let os=S.orders.filter(o=>(o.status==="待确认"||(o.status==="待分配"&&!/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* 已点A–J预排的单进「已分配」栏，不再留在待分配（Aki 2026-12-21：分完了要跳到已分配） */
 let shownP=capSlice("pending"+(sel||"all"),os);
 let groupsP=[];shownP.forEach(o=>{let g=groupsP[groupsP.length-1];if(!g||g.date!==o.date)groupsP.push(g={date:o.date,os:[]});g.os.push(o)});
@@ -1330,14 +1327,14 @@ else if(oldDriver===driverId&&oldVeh&&oldVeh!==vehicleId)notifyDriver(o,driverId
 if(o.driverNotice&&o.driverNotice.driverId===driverId&&oldDriver!==driverId)delete o.driverNotice;
 clearRead(Object.assign({},o,{driverId})); /* 换司机/换车后旧已读不算数，新安排要重新确认 */
 if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);
-o.driverId=driverId;o.vehicleId=v.id;o.code="";o.status="已分配";o.outsource="";o.outAmt=0;o.seen=false; /* 改回自社司机：清掉旧外包金额，结算不双算 */o.selfAdded=false;o.pendingDriverId="";
+o.driverId=driverId;o.vehicleId=v.id;o.status="已分配";o.outsource="";o.outAmt=0;o.seen=false; /* 改回自社司机：清掉旧外包金额，结算不双算 */o.selfAdded=false;o.pendingDriverId="";
 o.history.push({at:nowStr(),who:"Aki",what:"派单 "+drv(o.driverId).name+" / "+v.plate});log("派单 "+o.no);save();closeModal();render();toast("已分配，司机端立刻可见（演示）")}
 function doOutsource(id){if(!requirePerm("dispatch"))return;let amt=+$("#dpAmt").value;if(!(amt>0)||amt>100000000){toast("外包金额要填大于0且不超1亿的数字");return}if(amtOverDb(amt)){toast("🔴 外包金额超1000万，数据库会拦截，未保存");return}
 if(!$("#dpO").value){toast("先在设置里增加外包公司，再派外包");return}
 let o=ord(id);if(!o)return;if(o.status==="已取消"){toast("这单已取消，先点「恢复这单」再外包");return}
 if(o.status==="已外包"&&o.outsource===$("#dpO").value&&o.outAmt===amt){closeModal();toast("已是该外包公司/金额，无需重复派");return} /* 幂等：重复外包不刷历史、不重复通知 */
 if(DB_MODE==="db"){dbDoOutsource(o,$("#dpO").value,amt);return}
-if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已派外包，不用去了："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");o.outsource=$("#dpO").value;o.outAmt=amt;o.status="已外包";o.code="";o.driverId="";o.vehicleId="";o.selfAdded=false;o.pendingDriverId="";
+if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已派外包，不用去了："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");o.outsource=$("#dpO").value;o.outAmt=amt;o.status="已外包";o.driverId="";o.vehicleId="";o.selfAdded=false;o.pendingDriverId="";
 o.history.push({at:nowStr(),who:"Aki",what:"派外包 "+o.outsource+" "+yen(o.outAmt)+"，自动生成外包记录进结算"});log("外包 "+o.no);save();closeModal();render()}
 /* 订单卡「退回未分配」一键入口（Aki 2026-12-19定）：不用进派单弹窗，确认框写明解除哪位司机/哪台车防误点 */
 function unassignUI(id){if(!requirePerm("dispatch"))return;let o=ord(id);if(!o){toast("订单不存在，刷新后再退回");return}
@@ -4731,8 +4728,8 @@ let oAsg=mk({id:"ruleasg"+uid(),no:"RULE-ASG",status:"已分配",time:"23:58"});
 S.orders.unshift(oPend,oAsg);applyCode(oPend.id,"A");let codeOk=oPend.code==="A";
 applyCode(oAsg.id,"B");codeOk=codeOk&&oAsg.code==="";
 dispatchUI2(oPend.id);$("#dpAmt").value="10000";doOutsource(oPend.id);
-chk("25 A–J代号",codeOk&&oPend.status==="已外包"&&oPend.code==="",
-"待分配可设代号,已分配设代号被拦,派外包自动清代号");
+chk("25 A–J代号",codeOk&&oPend.status==="已外包"&&oPend.code==="A",
+"待分配可设代号,已分配设代号被拦,派外包保留代号(v2026.12.24.7起已派单留在原代号框)");
 /* 26 暗号结算 */
 internalOpen=false;showInt=false;settleSearch({value:" 内部 "});
 let codeOpen=internalOpen===true&&showInt===false&&vInternal().includes("内部价已隐藏")&&!vInternal().includes("88,888");
@@ -8482,7 +8479,7 @@ patch.depart_lat=null;patch.depart_lng=null;patch.arrive_lat=null;patch.arrive_l
 async function dbClearOutAmt(o){if(o.outsource||+o.outAmt>0)await dbSaveAmounts(o.id,{outsourcer_amount:null})}
 function dbDoDispatch(o,driverId,vehicleId){let warn="";
 dbWriteRun("派单",async()=>{let patch={status:"assigned",driver_id:driverId,vehicle_id:vehicleId,
-dispatch_code:null,outsourcer_id:null};dbClearActuals(o,patch);
+outsourcer_id:null};dbClearActuals(o,patch);
 await dbPatchOrder(o,patch);
 try{await dbClearOutAmt(o)}catch(e){warn="（⚠订单已派单，但旧外包金额没清掉："+dbErrMsg(e)+"，请在收集表核对）"}
 closeModal()},
@@ -8491,7 +8488,7 @@ function dbDoOutsource(o,name,amt){let oid=dbSourceId(name,["outsourcer","both"]
 if(!oid){toast("🔴 外包公司「"+name+"」不在数据库来源表里，未保存。先把外包公司加进数据库 sources（kind=outsourcer/both）再派外包");return}
 let warn="";
 dbWriteRun("派外包",async()=>{let patch={status:"outsourced",outsourcer_id:oid,driver_id:null,
-vehicle_id:null,dispatch_code:null};dbClearActuals(o,patch);
+vehicle_id:null};dbClearActuals(o,patch);
 await dbPatchOrder(o,patch);
 try{await dbSaveAmounts(o.id,{outsourcer_amount:amt})}
 catch(e){warn="（⚠订单已外包，但外包金额写入失败："+dbErrMsg(e)+"，请补录金额）"}
@@ -8514,7 +8511,7 @@ function dbUnassign(o){let warn="",dn=drv(o.driverId)?.name||"",vp=veh(o.vehicle
 oldDriverId=o.driverId||o.pendingDriverId||"",noticeOk=false;
 let noticeText="🟡 订单已取消分配（退回待分配），暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）";
 dbWriteRun("退回待分配",async()=>{let patch={status:"pending_assignment",driver_id:null,
-vehicle_id:null,outsourcer_id:null,dispatch_code:null};dbClearActuals(o,patch);
+vehicle_id:null,outsourcer_id:null};dbClearActuals(o,patch);
 await dbPatchOrder(o,patch); /* 先退回成功再通知：退回失败时司机不能收到假取消 */
 try{await dbClearOutAmt(o)}catch(e){warn+="（⚠已退回，但旧外包金额没清掉："+dbErrMsg(e)+"）"}
 if(oldDriverId){try{await dbNotifyDriver(oldDriverId,o.id,"unassigned",noticeText);noticeOk=true}
