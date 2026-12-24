@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.24.14">
+<meta name="am-app-version" content="2026.12.24.15">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -355,31 +355,32 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 .pcode .pdone-n{font-size:10.5px;color:var(--mut);font-weight:normal}
 /* 2026-12-24 v2026.12.24.8 代号框后面按司机/外包名字分组的框：分完了也能看到单子，代号换成名字（Aki原话） */
 .pcode.pname{border-style:dashed}
-.pendlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(370px,100%),1fr));gap:8px;align-items:stretch}
+.pendlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(370px,100%),1fr));gap:7px;align-items:stretch}
 /* 2026-12-24 v2026.12.24.10 订单卡固定结构（Aki截图：格式又不统一）：卡内顺序写死 时间行→待补/预排行→路线→客人/航班行→举牌/座椅标签→备注槽→A–J→动作→详情；各槽固定高度，有无内容不跳位；桌面同排等高(flex列+底部动作区margin-top:auto顶齐)，手机仍紧凑 */
 .pendlist>.pendcard{height:100%}
-.pendcard{padding:8px 10px;margin:0;line-height:1.45;display:flex;flex-direction:column;box-sizing:border-box}
-.pendcard .pendroute{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:42px}
-.pendcard .pendmeta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:36px}
-.pendcard .preprow{min-height:26px;box-sizing:border-box}
-.pendnote{height:52px;margin-top:5px;flex:none}
+.pendcard{padding:6px 8px;margin:0;line-height:1.38;display:flex;flex-direction:column;box-sizing:border-box}
+.pendcard .pendroute{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:38px}
+.pendcard .pendmeta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:33px;line-height:1.3}
+.pendcard .preprow{min-height:22px;box-sizing:border-box}
+.pendnote{height:38px;margin-top:4px;flex:none}
 .pendnote .notealert{margin:0;height:100%;box-sizing:border-box;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pendnote .notealert.plain{background:var(--glass);border:1px solid var(--line);color:var(--txt);font-weight:600}
 .pendfoot{margin-top:auto}
-.pendtags{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;min-height:24px;box-sizing:border-box}
+.pendtags{display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;min-height:21px;box-sizing:border-box}
 @media(max-width:820px){.pendcard .pendroute{min-height:0}.pendcard .pendmeta{min-height:0}.pendcard .preprow:empty{display:none}.pendtags:empty{display:none}.pendnote:empty{display:none}.pendnote{height:auto}}
 .pendtop{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.pendtime{font-size:22px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
-.pendroute{font-size:15px;font-weight:700;line-height:1.4;margin-top:3px;overflow-wrap:anywhere}
-.pendmeta{color:var(--mut);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
-.pendcard .preprow{margin:5px 0 0}.pendcard .tag.prep{font-size:12px;padding:2px 8px}
-.pendcard .notealert{font-size:13px;padding:5px 8px;margin-top:5px}
-.ajrow{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-top:7px}
-.ajrow button{min-height:40px;padding:2px 0;font-size:15px;font-weight:800;border-radius:8px}
+.pendtime{font-size:20px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.pendroute{font-size:14px;font-weight:700;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
+.pendmeta{color:var(--mut);font-size:12.5px;margin-top:1px;overflow-wrap:anywhere}
+.pendcard .preprow{margin:4px 0 0}.pendcard .tag.prep{font-size:12px;padding:2px 8px;white-space:nowrap}
+.pendcard .pendtop .tag{white-space:nowrap}
+.pendcard .notealert{font-size:12.5px;line-height:1.25;padding:2px 7px;margin-top:4px}
+.ajrow{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-top:5px}
+.ajrow button{min-height:30px;padding:1px 0;font-size:14px;font-weight:800;border-radius:8px}
 button.aj{background:var(--glass);color:var(--mut);box-shadow:none;border:1px solid var(--line)}
 button.aj.on{background:linear-gradient(135deg,rgba(3,105,161,.95),rgba(29,78,216,.95));color:#fff;border-color:var(--acc)}
-.pendacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:7px}.pendacts.one{grid-template-columns:1fr}.pendacts button{min-height:38px;padding:4px 2px;font-size:13px;white-space:nowrap;overflow:hidden}
-.pendmore{margin-top:4px}.pendmore summary{padding:6px 0;min-height:32px;font-size:13px}
+.pendacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:5px}.pendacts.one{grid-template-columns:1fr}.pendacts button{min-height:30px;padding:2px;font-size:13px;white-space:nowrap;overflow:hidden}
+.pendmore{margin-top:2px}.pendmore summary{padding:2px 0;min-height:24px;font-size:13px}
 .penddetail{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 /* 2026-12-24 首页今日订单手机端紧凑卡（Aki截图：七列宽表格在手机上行程列被压成竖排断字）：手机改一单一张小卡、简短地点名，桌面保留表格 */
 .homeTodayCards{display:none}
@@ -488,7 +489,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.24.14"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.24.15"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
