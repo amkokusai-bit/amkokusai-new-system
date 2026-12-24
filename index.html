@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.24.17">
+<meta name="am-app-version" content="2026.12.24.18">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -451,13 +451,19 @@ details.more.cellmore summary{padding:3px 0;min-height:26px;font-size:12.5px}
 "use strict";
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 window._errLog=[];
-function _logErr(msg){let m=String(msg||"未知错误").slice(0,300),now=Date.now();
+const ERR_STORE_KEY="amErrLogV1";
+window._errLogPrev=[];try{let _ep=JSON.parse(localStorage.getItem(ERR_STORE_KEY)||"[]");if(Array.isArray(_ep))window._errLogPrev=_ep.slice(0,50)}catch(e){}
+function _persistErrLog(){try{localStorage.setItem(ERR_STORE_KEY,JSON.stringify(window._errLog.slice(0,50)))}catch(e){}}
+function _logErr(msg){let m=String(msg||"未知错误").slice(0,900),now=Date.now();
 let last=window._errLog[0];if(last&&last.msg===m&&now-last.ts<5000)return false;
-window._errLog.unshift({at:nowStr(),ts:now,msg:m});if(window._errLog.length>50)window._errLog.length=50;return true}
+window._errLog.unshift({at:nowStr(),ts:now,msg:m});if(window._errLog.length>50)window._errLog.length=50;_persistErrLog();return true}
 function reportErr(msg){if(!_logErr(msg))return;let b=document.querySelector("#errBar"),t=document.querySelector("#errBarText");
 if(b&&t){t.textContent="🔴 出错了："+String(msg).slice(0,220)+"（详情在「错误日志」：管理端在设置、司机端在「我的」；数据没确认保存前不要重复操作）";b.style.display="block"}}
 function dismissErr(){let b=document.querySelector("#errBar");if(b)b.style.display="none"}
-window.addEventListener("error",e=>{if(e&&e.message)reportErr(e.message)});
+window.addEventListener("error",e=>{if(!e||!e.message)return;let m=String(e.message);
+try{let loc=e.filename?String(e.filename).split("/").pop():"";if(e.lineno)m+=" @"+(loc||e.filename||"")+":"+(e.lineno||0)+":"+(e.colno||0);
+let stk=e.error&&e.error.stack?String(e.error.stack):"";if(stk&&!stk.includes(m))m+=" || "+stk.slice(0,500)}catch(_e){}
+reportErr(m)});
 addEventListener("scroll",()=>{let pb=document.querySelector(".pendbar"),pm=document.getElementById("pendfix");if(!pb||!pm)return;pm.classList.toggle("on",pb.getBoundingClientRect().bottom<0)},{passive:true});
 window.addEventListener("unhandledrejection",e=>{let r=e&&e.reason;reportErr("异步操作失败："+(r&&r.message||r||"未知"))});
 window.addEventListener("offline",()=>{_logErr("网络已断开（offline）");toast("🔴 网络断了：先别重复点保存，表单内容还在；有网后会自动提示，再保存一次")});
@@ -489,7 +495,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.24.17"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.24.18"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -2376,11 +2382,19 @@ ${errLogCard()}
 ${myPasswordCard()}
 ${permissionMatrixHTML()}
 <div class="card"><h3>操作日志${DB_MODE==="db"?"（以数据库审计日志为准）":"（审计演示）"}</h3>${DB_MODE==="db"&&!S.logs.length?'<p class="muted">正式模式变更记录在数据库audit_log，本页不重复显示。</p>':""}${S.logs.slice(0,20).map(x=>`<div class="muted">${esc(x.at)} · ${esc(x.who)} · ${esc(x.what)}</div>`).join("")}</div>`}
-function errLogCard(){let rows=window._errLog||[];
+function repairLocalState(){confirmBox("修复本机状态？会清掉这台设备上的：自动更新防循环记录、演示数据与未提交的表单草稿缓存，然后绕开缓存重新下载最新程序。登录状态和访问门记住状态保留，不用重新登录；正式数据在数据库里，不受影响。","修复本机状态",()=>{
+try{sessionStorage.removeItem("amVerAutoReload")}catch(e){}
+try{localStorage.removeItem("amVerAutoReload")}catch(e){}
+try{Object.keys(localStorage).filter(k=>k.indexOf("amPreviewV3")===0).forEach(k=>localStorage.removeItem(k))}catch(e){}
+try{localStorage.removeItem("amErrLogV1")}catch(e){}
+try{let u=new URL(location.href);u.searchParams.set("_amv",APP_VERSION+"-fix");u.searchParams.delete("_amvcheck");location.replace(u.toString())}catch(e){location.reload()}})}
+function errLogCard(){let rows=window._errLog||[],prev=window._errLogPrev||[];
 return `<div class="card"><h3>错误日志（本页打开后）</h3>
 ${rows.length?rows.slice(0,20).map(x=>`<div class="muted">${esc(x.at)} · ${esc(x.msg)}</div>`).join("")
 :'<p class="muted">暂无错误。页面出错、断网、写入超时会在这里留一条，顶部也会红条提示，不再白屏没下文。</p>'}
-<p class="muted">只记本页这次打开的错误（最多50条），刷新后清空；正式数据变更以数据库审计日志为准。司机说「出错了」时，让他先看顶部红条、再到这里对时间（司机端在「我的」页底部）。</p>
+${prev.length?`<h3 style="margin-top:14px">上次打开时的错误（自动留存）</h3>`+prev.slice(0,20).map(x=>`<div class="muted">${esc(x.at)} · ${esc(x.msg)}</div>`).join(""):""}
+<p><button class="ghost" onclick="repairLocalState()">修复本机状态（清本机缓存＋绕缓存重载最新程序）</button></p>
+<p class="muted">错误日志自 v2026.12.24.18 起自动留存到本机（最多50条），刷新/重开后在下面「上次打开时的错误」里还能看到，含出错位置；正式数据变更以数据库审计日志为准。司机说「出错了」时，让他先看顶部红条、再到这里对时间（司机端在「我的」页底部）。页面反复红屏时先点上面的「修复本机状态」。</p>
 <p class="muted">页面版本 ${APP_VERSION} · 新版发布后回前台/每5分钟自动检查，空闲时自动更新，不用手动刷新（正在填表/弹窗开着时等空闲再更新）。</p></div>`}
 function deployCheckCard(){if(S.role!=="admin")return"";
 let https=location.protocol==="https:",lib=!!(window.supabase&&window.supabase.createClient);
