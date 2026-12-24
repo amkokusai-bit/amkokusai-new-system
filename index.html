@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.24.13">
+<meta name="am-app-version" content="2026.12.24.14">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -488,7 +488,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.24.13"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.24.14"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1225,7 +1225,7 @@ S.orderTab=tab;save();render()}
    v2026.12.24.8：A–J代号框之后再加按司机/外包名字分组的框（虚线边），当天全部已派单按名字归组一单一行，
    历史代号被清掉的已派单也能在这里看到（Aki 2026-12-24：这里分完了我也还要能看到单子，代号换成名字） */
 function pendDoneTag(o){return o.status==="已外包"?("外包"+(o.outsource?" "+o.outsource:"")):(o.status==="已完成"?"已完成":((drv(o.driverId)||{}).name||"已派司机"))}
-function pendLineHTML(o,sel){return `${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""} ${esc(dispNo(o))}`}
+function pendLineHTML(o,sel){return `${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(o.type)}${o.seats?"·"+o.seats+"座":""}`} /* v2026.12.24.14 Aki定：预排进度框/名字框每行不显示订单号，只留时间+类型·座数（订单卡/表格/详情/转发仍显示订单号） */
 function pendBoxHTML(c,sel){let inDay=o=>(!sel||o.date===sel);
 let pre=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
 let done=S.orders.filter(o=>o.code===c&&["已分配","运行中","已外包","已完成"].includes(o.status)&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
