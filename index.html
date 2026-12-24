@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.24.8">
+<meta name="am-app-version" content="2026.12.24.9">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -465,7 +465,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.24.8"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.24.9"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -904,7 +904,10 @@ function asgBatchPrint(){let os=asgSelOrders();if(!os.length){toast("先勾选�
    第一行=组名（预排代号/司机名/外包名）+空格+前缀订单号；备注里混进的金额字样自动剔除，防转发漏价
    v2026.12.23.10 补强（Aki复制J组QZV308974发现）：備註逐段过滤——内部工作备注（异常待确认/建议/不要猜/录单/工作台/代号/待绑/待确认/车型原文等）
    整段剔除、来源字样（Klook/KK/客路）绝不出现、儿童座椅重复只留一次、WhatsApp账号单独提取、邮箱/联系段不带出；
-   地址走 fwdShortAddr 简化：英式长地址整理成「地点名（区+町名+番地）」简短写法 */
+   地址走 fwdShortAddr 简化：英式长地址整理成「地点名（区+町名+番地）」简短写法
+   v2026.12.24.9 补强（Aki：复制下来的不要供应商和后面的口头禅）：含供應商/供应商的段整段剔除、
+   含内部录入口头禅（口頭單/口头单/信息待補/資訊待補/信息待补/待補字段/Aki口頭/待Aki確認）的段整段剔除、
+   只重述车型的段（如「海獅10座（HI ACE）」）車型行已有不重复带出；过滤后为空就不出備註行 */
 function fwdPrefix(o){return o.source==="Klook"?"A":o.source==="KK"?"M":""}
 function fwdNo(o){return fwdPrefix(o)+String(o.no||"")}
 function fwdPlace(s){return String(s||"").replace(/国际机场/g,"國際機場").replace(/希尔顿/g,"希爾頓")}
@@ -944,6 +947,8 @@ s=s.replace(/Klook/gi,"").replace(/客路/g,"").trim(); /* 来源字样先抹掉
 if(!s)return;
 if(/¥|円|案内|金額|金额/.test(s))return; /* 金额段不转发，防漏价 */
 if(/异常待确认|異常待確認|异常|異常|建议|建議|不要猜|录单|錄單|工作台|代号|代號|待绑|待綁|待确认|待確認|车型原文|車型原文|内部|內部|确认邮件|確認郵件/.test(s))return; /* 内部工作备注（异常待确认/建议/工作台代号等）绝不转发给司机/外包 */
+if(/供應商|供应商/.test(s))return; /* v2026.12.24.9：供应商段整段不转发（Aki：复制下来的不要供应商） */
+if(/口頭單|口头单|信息待補|資訊待補|信息待补|待補字段|待补字段|Aki口頭|Aki口头|待Aki確認|待Aki确认/.test(s))return; /* v2026.12.24.9：内部录入口头禅（口頭單/信息待補/待Aki確認等）整段不转发 */
 if(/(^|[^A-Za-z0-9])KK([^A-Za-z0-9]|$)/.test(s))return; /* 来源代称段整段剔除 */
 if(/WhatsApp/i.test(s))return; /* 账号已单独提取，含它的段落不再重复带出 */
 if(/邮箱|郵箱|e-?mail|联系|聯繫|电话|電話/i.test(s))return; /* 联系方式段只留WhatsApp，邮箱/电话段不转发 */
@@ -952,6 +957,8 @@ if(!(+o.childSeat>0)&&!parts.some(p=>p.indexOf("兒童座椅")===0)){let cm=s.ma
 return}
 if(o.cnDriver&&/中文司机|中文司機/.test(s))return; /* 中文司机已由标志位生成 */
 s=s.replace(/^(特殊需求|附加服务|附加服務|附加|备注|備註)[:：]\s*/,"").trim(); /* 剥掉段首标签，只留内容 */
+let sv=s.replace(/（[^）]*）|\([^)]*\)/g,"").replace(/海獅|海狮|阿爾法|阿尔法|威爾法|威尔法|Hiace|HI\s?ACE/gi,"").replace(/\d+\s*座/g,"").replace(/[\s、，,]/g,"");
+if(!sv)return; /* v2026.12.24.9：只重述车型的段（如「海獅10座（HI ACE）」）車型行已有，不重复带出 */
 if(s&&!parts.includes(s))parts.push(s)});
 }
 return parts.join("；")}
