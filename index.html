@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.25.1">
+<meta name="am-app-version" content="2026.12.25.2">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -328,6 +328,9 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 .pcode b{font-size:15px}.pcode .times{display:block;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
 .pcode .times .tline{display:block}
 .pcode .times .tline .oc{color:#ffa726;font-weight:700}
+.tpk{color:#1565c0;font-weight:700}
+.tdp{color:#d84315;font-weight:700}
+.tch{color:#6a1b9a;font-weight:700}
 .tag.oc{color:#ffa726;border-color:#ffa726;font-weight:700}
 @media(max-width:820px){.pendcodes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pendfix{position:fixed;top:6px;left:8px;right:8px;z-index:60;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;box-shadow:var(--shadow);transform:translateY(-140%);transition:transform .18s ease;max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -497,7 +500,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.25.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.25.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -881,7 +884,7 @@ let up=S.uploads.filter(u=>u.status==="待审核").length;if(up)a.push({lv:"yel"
 (S.complaints||[]).filter(x=>x.status!=="已处理"&&x.due&&daysTo(x.due)<=0).forEach(x=>a.push({lv:"red",txt:"🔴 苦情处理期限"+(daysTo(x.due)<0?"已逾期"+(-daysTo(x.due))+"天":"就是今天")+"："+x.content+"（期限"+x.due+"）",tab:"docs"}));
 return a.sort((x,y)=>(x.lv==="red"?0:1)-(y.lv==="red"?0:1))}
 function srcTag(o){return '<span class="tag t-'+esc(o.source)+'">'+esc(o.source)+'</span>'}
-function orderCard(o,acts=true){let m=missing(o);return `<div class="card"><div class="row">${srcTag(o)}<span class="tag st">${esc(o.status)}</span>${readTag(o)}${o.selfAdded&&o.status==="待确认"?'<span class="tag miss">🔴 司机自添·待确认（'+esc(drv(o.pendingDriverId)?.name||"")+'）</span>':""}${m.length?'<span class="tag miss">待补：'+m.join("、")+"</span>":""}<b>${esc(o.date)} ${esc(o.time)}</b><span>${esc(dispType(o))}·${esc(o.sub)}·${o.seats}座</span>${outCity(o)?`<span class="tag oc">⚠ 外地·${esc(outCity(o))}</span>`:""}<span class="sp"></span><span class="muted">${esc(dispNo(o))}</span></div>
+function orderCard(o,acts=true){let m=missing(o);return `<div class="card"><div class="row">${srcTag(o)}<span class="tag st">${esc(o.status)}</span>${readTag(o)}${o.selfAdded&&o.status==="待确认"?'<span class="tag miss">🔴 司机自添·待确认（'+esc(drv(o.pendingDriverId)?.name||"")+'）</span>':""}${m.length?'<span class="tag miss">待补：'+m.join("、")+"</span>":""}<b>${esc(o.date)} ${esc(o.time)}</b><span>${typeHTML(o)}·${esc(o.sub)}·${o.seats}座</span>${outCity(o)?`<span class="tag oc">⚠ 外地·${esc(outCity(o))}</span>`:""}<span class="sp"></span><span class="muted">${esc(dispNo(o))}</span></div>
 <div class="pendroute" style="font-size:14px">${routeFullHTML(o)} ${o.flight?"· 航班 "+esc(o.flight)+" "+esc(o.terminal):""}${isMultiStop(o)?' <span class="tag st">'+esc(legProgressText(o))+"</span>":""}</div>${isMultiStop(o)?stopsHTML(o,o.driverId?S.reports[reportKey(o.driverId,o.date)]:null):""}
 <div class="muted">客人 ${esc(o.guest)} ${esc(o.phone)} · ${o.pax}人 行李${o.bags}${noteAlert(o)?"":" "+clampTextHTML(o.note||"",90)}</div>
 ${prepTags(o)}${noteAlert(o)}
@@ -1237,7 +1240,8 @@ function pendDoneTag(o){return o.status==="已外包"?("外包"+(o.outsource?" "
 function _isAirportP(s){return /空港|机场|機場|NGO|airport|セントレア|Centrair/i.test(s||"")} /* place is airport? */
 function dispType(o){if(o.type==="接机"&&!_isAirportP(o.from))return "包车";if(o.type==="送机"&&!_isAirportP(o.to))return "包车";return o.type} /* v2026.12.25.1 Aki: non-airport orders must not display as pickup/dropoff, show as charter (display only) */
 function outCity(o){let pairs=[[o.from,o.fromAddr],[o.to,o.toAddr]];for(let pr of pairs){let ep=pr[0];if(!ep||_isAirportP(ep))continue;let s=String(ep)+" "+String(pr[1]||"");if(/名古屋|Nagoya|千種区|東区|北区|西区|中村区|中区|昭和区|瑞穂区|熱田区|中川区|港区|南区|守山区|緑区|名東区|天白区/.test(s))continue;let m=s.match(/四日市|高山|下呂|下吕|岐阜|豊田|犬山|白馬|白马|松本|金沢|金泽|伊勢|伊势|桑名|鈴鹿|鳥羽|鸟羽|岡崎|冈崎|浜松|静岡|静冈|Takayama|Gero|Gifu|Yokkaichi|Hakuba|Matsumoto|Kanazawa/);if(m){let c=m[0];c=({Takayama:"高山",Gero:"下吕",Gifu:"岐阜",Yokkaichi:"四日市",Hakuba:"白马",Matsumoto:"松本",Kanazawa:"金泽"})[c]||c;return c}return "外地"}return ""} /* v2026.12.25.1 Aki: orders starting/ending outside Nagoya get a special marker */
-function pendLineHTML(o,sel){let oc=outCity(o);return `${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${esc(dispType(o))}${o.seats?"·"+o.seats+"座":""}${oc?` <span class="oc">⚠${esc(oc)}</span>`:""}`}
+function typeHTML(o){let t=dispType(o);let c=t==="接机"?"tpk":t==="送机"?"tdp":"tch";return `<span class="${c}">${esc(t)}</span>`} /* v2026.12.25.2 Aki: 接机蓝/送机橙/包车紫 颜色区分 */
+function pendLineHTML(o,sel){let oc=outCity(o);return `${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${typeHTML(o)}${o.seats?"·"+o.seats+"座":""}${oc?` <span class="oc">⚠${esc(oc)}</span>`:""}`}
 function pendBoxHTML(c,sel){let inDay=o=>(!sel||o.date===sel);
 let pre=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
 let done=S.orders.filter(o=>o.code===c&&["已分配","运行中","已外包","已完成"].includes(o.status)&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
