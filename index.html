@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.26.2">
+<meta name="am-app-version" content="2026.12.27.1">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -326,6 +326,8 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 @media(min-width:821px){.pendcodes{grid-template-columns:repeat(10,minmax(0,1fr))}}
 .pcode{border:1px solid var(--line);border-radius:8px;padding:4px 6px;min-height:40px;background:var(--glass);line-height:1.3}
 .pcode .pwho{font-weight:700;color:var(--acc)}
+.pcode .pwho-b{font-size:16px;color:var(--acc)}
+.pcode .pcode-sm{font-size:11px;color:var(--mut);font-weight:600}
 .pcode.pname b{font-size:16px}
 .gname{font-size:15.5px;color:var(--txt)}
 .pcode b{font-size:15px}.pcode .times{display:block;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
@@ -503,7 +505,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.26.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.27.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1250,7 +1252,7 @@ let pre=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&inDay(o)).sort((a
 let done=S.orders.filter(o=>o.code===c&&["已分配","运行中","已外包","已完成"].includes(o.status)&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
 let tot=pre.length+done.length;
 let who=[...new Set(done.map(o=>o.status==="已外包"?(o.outsource||"外包"):(drv(o.driverId)?.name||"")))].filter(Boolean);
-return `<div class="pcode${tot?" has":" empty"}"><b>${c}</b>${who.length?` <span class="pwho">${esc(who.join("、"))}</span>`:""} ${pre.length}单${done.length?`<span class="pdone-n">（已派 ${done.length}）</span>`:""}<span class="times">${tot?pre.map(o=>`<span class="tline">${pendLineHTML(o,sel)}</span>`).join("")+done.map(o=>`<span class="tline pdone">${pendLineHTML(o,sel)} · ${esc(pendDoneTag(o))}</span>`).join(""):"—"}</span></div>`}
+return `<div class="pcode${tot?" has":" empty"}">${who.length?`<b class="pwho-b">${esc(who.join("、"))}</b> <span class="pcode-sm">${c}组</span>`:`<b>${c}</b>`} ${pre.length}单${done.length?`<span class="pdone-n">（已派 ${done.length}）</span>`:""}<span class="times">${tot?pre.map(o=>`<span class="tline">${pendLineHTML(o,sel)}</span>`).join("")+done.map(o=>`<span class="tline pdone">${pendLineHTML(o,sel)} · ${esc(pendDoneTag(o))}</span>`).join(""):"—"}</span></div>`}
 /* 按司机/外包名字分组的框（v2026.12.24.8）：当天全部已派司机/外包/运行中/已完成的单按名字归组，框头写名字+单数、框内一单一行按时间排；
    不看代号，历史代号被清掉的已派单也归得进来。外包框头名字后带「外包」小字，和司机框分开 */
 function pendNameBoxesHTML(sel){let inDay=o=>(!sel||o.date===sel);
