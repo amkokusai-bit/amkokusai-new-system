@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.25.2">
+<meta name="am-app-version" content="2026.12.26.1">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -325,6 +325,9 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 .pendcodes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 @media(min-width:821px){.pendcodes{grid-template-columns:repeat(10,minmax(0,1fr))}}
 .pcode{border:1px solid var(--line);border-radius:8px;padding:4px 6px;min-height:40px;background:var(--glass);line-height:1.3}
+.pcode .pwho{font-weight:700;color:var(--acc)}
+.pcode.pname b{font-size:16px}
+.gname{font-size:15.5px;color:var(--txt)}
 .pcode b{font-size:15px}.pcode .times{display:block;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
 .pcode .times .tline{display:block}
 .pcode .times .tline .oc{color:#ffa726;font-weight:700}
@@ -500,7 +503,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.25.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.26.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -889,7 +892,7 @@ function orderCard(o,acts=true){let m=missing(o);return `<div class="card"><div 
 <div class="muted">客人 ${esc(o.guest)} ${esc(o.phone)} · ${o.pax}人 行李${o.bags}${noteAlert(o)?"":" "+clampTextHTML(o.note||"",90)}</div>
 ${prepTags(o)}${noteAlert(o)}
 <div class="muted">对外价 ${yen(o.ext)} · 司机金额 ${yen(o.driverAmt)} · 收现金 ${yen(o.cash)}${o.driverId?" · "+esc(drv(o.driverId)?.name||"")+" / "+esc(veh(o.vehicleId)?.plate||""):""}${o.code?" · 预排代号 "+esc(o.code):""}${o.outsource?" · 外包 "+esc(o.outsource)+" "+yen(o.outAmt):""}</div>
-${acts?`<div class="orderacts">${S.role==="admin"&&o.selfAdded&&o.status==="待确认"?`<button class="warn" onclick="confirmSelfOrder('${o.id}')">确认归${esc(drv(o.pendingDriverId)?.name||"该司机")}</button>`:""}${S.role==="admin"&&o.status!=="已取消"?`<button onclick="dispatchUI('${o.id}')">派单/外包</button>`:""}${S.role==="admin"&&o.status==="已分配"?`<button class="warn" onclick="unassignUI('${o.id}')">↩ 退回未分配</button>`:""}${S.role!=="driver"&&o.status!=="已取消"&&o.status!=="已完成"?`<button class="ghost" onclick="quickTimeUI('${o.id}')">改时间</button>`:""}${S.role!=="driver"?`<button class="ghost" onclick="editOrderDoc('${o.id}')">编辑订单</button>`:""}${S.role==="admin"&&o.status==="待分配"?`<button class="ghost" onclick="setCode('${o.id}')">A–J代号</button>`:""}<button class="ghost" onclick="showDocs('${o.id}')">受理书/指示书</button><button class="ghost" onclick="goDocsForId('${o.id}')">书类库查</button><button class="ghost" onclick="showHistory('${o.id}')">变更记录</button>${S.role==="kiki"?'<span class="muted">Kiki不派单·不取消</span>':""}
+${acts?`<div class="orderacts">${S.role==="admin"&&o.selfAdded&&o.status==="待确认"?`<button class="warn" onclick="confirmSelfOrder('${o.id}')">确认归${esc(drv(o.pendingDriverId)?.name||"该司机")}</button>`:""}${S.role==="admin"&&o.status!=="已取消"?`<button onclick="dispatchUI('${o.id}')">派单/外包</button>`:""}${S.role==="admin"&&["已分配","已外包","运行中"].includes(o.status)?`<button class="warn" onclick="unassignUI('${o.id}')">↩ 退回未分配</button>`:""}${S.role!=="driver"&&o.status!=="已取消"&&o.status!=="已完成"?`<button class="ghost" onclick="quickTimeUI('${o.id}')">改时间</button>`:""}${S.role!=="driver"?`<button class="ghost" onclick="editOrderDoc('${o.id}')">编辑订单</button>`:""}${S.role==="admin"&&o.status==="待分配"?`<button class="ghost" onclick="setCode('${o.id}')">A–J代号</button>`:""}<button class="ghost" onclick="showDocs('${o.id}')">受理书/指示书</button><button class="ghost" onclick="goDocsForId('${o.id}')">书类库查</button><button class="ghost" onclick="showHistory('${o.id}')">变更记录</button>${S.role==="kiki"?'<span class="muted">Kiki不派单·不取消</span>':""}
 ${S.role==="admin"&&o.status!=="已取消"?`<button class="danger" onclick="cancelOrder('${o.id}')">取消（留记录）</button>`:""}${S.role==="admin"&&o.status==="已取消"?`<button class="warn" onclick="restoreOrder('${o.id}')">恢复这单</button>`:""}</div>`:""}</div>`}
 /* 简短地点名（照Kiki工作台 shortPlace）：机场→NGO、括号里留酒店名去地址、去掉日本/区/丁目番地尾巴，
    紧凑卡片一眼看清上下车；完整地址在卡片「详情」展开里，不丢信息 */
@@ -1129,11 +1132,11 @@ function pendingCard(o){let m=missing(o),admin=S.role==="admin";
 return `<div class="card pendcard"><div class="pendtop">${S.role==="admin"&&S.orderTab==="assigned"?`<label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" style="width:22px;height:22px" ${_asgSel.has(o.id)?"checked":""} onchange="asgSelToggle('${o.id}',this.checked)" aria-label="选择订单 ${esc(dispNo(o))}">选</label>`:""}<span class="pendtime">${esc(o.time)}</span><span class="tag st">${esc(o.type)}·${o.seats}座</span>${srcTag(o)}${o.status!=="待分配"?'<span class="tag st">'+esc(o.status)+"</span>":""}${readTag(o)}${o.driverId&&isDriverOrder(o)?'<span class="tag ok">'+esc(drv(o.driverId)?.name||"")+(veh(o.vehicleId)?" / "+esc(veh(o.vehicleId).plate):"")+"</span>":""}${o.outsource?'<span class="tag st">外包 '+esc(o.outsource)+"</span>":""}${o.status==="待确认"?'<span class="tag miss">待确认</span>':""}${o.selfAdded&&o.status==="待确认"?'<span class="tag miss">🔴 司机自添（'+esc(drv(o.pendingDriverId)?.name||"")+'）</span>':""}<span class="sp"></span><span class="muted" style="font-size:11.5px">${esc(dispNo(o))}</span></div>
 <div class="pendtags">${m.length?'<span class="tag miss">待补：'+m.join("、")+"</span>":""}${o.code?'<span class="tag ok">预排 '+esc(o.code)+"</span>":""}</div>
 <div class="pendroute">${esc(shortPlace(mergePlace(o.from,o.fromAddr))||"上车地点待补")} → ${esc(shortPlace(mergePlace(o.to,o.toAddr))||"下车地点待补")}${isMultiStop(o)?' <span class="tag st">包车多站'+(viaStops(o).length+2)+'站</span>':""}</div>
-<div class="pendmeta">${[o.flight?("航班 "+o.flight+(o.terminal?" "+o.terminal:"")):"航班 —",o.guest||"客人待补",o.pax?o.pax+"人":"",(o.bags!==""&&o.bags!=null?"行李"+o.bags:"")].filter(Boolean).map(esc).join(" · ")}</div>
+<div class="pendmeta">${esc(o.flight?("航班 "+o.flight+(o.terminal?" "+o.terminal:"")):"航班 —")} · <b class="gname">${esc(o.guest||"客人待补")}</b>${o.pax?" · "+esc(o.pax+"人"):""}${(o.bags!==""&&o.bags!=null)?" · "+esc("行李"+o.bags):""}</div>
 ${prepTags(o)||'<div class="preprow" aria-hidden="true"></div>'}${noteSlot(o)}
 <div class="pendfoot">${admin&&o.status==="待分配"?`<div class="ajrow" role="group" aria-label="预排代号 A到J，点字母预排，再点一次取消">${"ABCDEFGHIJ".split("").map(c=>`<button type="button" class="aj${o.code===c?" on":""}" aria-pressed="${o.code===c}" aria-label="预排代号 ${c}${o.code===c?"，已选，再点取消":""}" onclick="toggleCode('${o.id}','${c}')">${c}</button>`).join("")}</div>`:""}
 ${admin&&o.selfAdded&&o.status==="待确认"?`<div class="pendacts one"><button class="warn" onclick="confirmSelfOrder('${o.id}')">确认归${esc(drv(o.pendingDriverId)?.name||"该司机")}</button></div>`:""}
-<div class="pendacts">${admin&&o.status==="待分配"&&o.code?`<button class="warn" onclick="applyCode('${o.id}','')">↩ 退回未分配</button>`:""}${admin&&o.status==="已分配"?`<button class="warn" onclick="unassignUI('${o.id}')">↩ 退回未分配</button>`:""}${admin&&o.status!=="已取消"?`<button onclick="dispatchUI('${o.id}')">${["已分配","运行中","已外包"].includes(o.status)?"改派/外包":"派真司机/外包"}</button>`:""}${S.role!=="driver"&&o.status!=="已取消"&&o.status!=="已完成"?`<button class="ghost" onclick="quickTimeUI('${o.id}')">改时间</button>`:""}${S.role!=="driver"?`<button class="ghost" onclick="editOrderDoc('${o.id}')">编辑订单</button>`:""}${S.role!=="driver"&&o.status!=="已取消"?`<button class="ghost" onclick="copyFwdOne('${o.id}')">📋 复制转发</button>`:""}</div></div>
+<div class="pendacts">${admin&&o.status==="待分配"&&o.code?`<button class="warn" onclick="applyCode('${o.id}','')">↩ 退回未分配</button>`:""}${admin&&["已分配","已外包","运行中"].includes(o.status)?`<button class="warn" onclick="unassignUI('${o.id}')">↩ 退回未分配</button>`:""}${admin&&o.status!=="已取消"?`<button onclick="dispatchUI('${o.id}')">${["已分配","运行中","已外包"].includes(o.status)?"改派/外包":"派真司机/外包"}</button>`:""}${S.role!=="driver"&&o.status!=="已取消"&&o.status!=="已完成"?`<button class="ghost" onclick="quickTimeUI('${o.id}')">改时间</button>`:""}${S.role!=="driver"?`<button class="ghost" onclick="editOrderDoc('${o.id}')">编辑订单</button>`:""}${S.role!=="driver"&&o.status!=="已取消"?`<button class="ghost" onclick="copyFwdOne('${o.id}')">📋 复制转发</button>`:""}</div></div>
 <details class="more pendmore"><summary>详情 / 受理书·指示书·取消</summary><div class="penddetail">
 <div>${esc(o.date)} ${esc(o.time)} · ${esc(o.type)}·${esc(o.sub)}·${o.seats}座 · ${esc(dispNo(o))} · ${esc(o.status)}${o.code?" · 预排代号 "+esc(o.code):""}</div>
 <div>${esc(routeText(o))}${o.flight?" · 航班 "+esc(o.flight)+" "+esc(o.terminal):""}</div>
@@ -1246,7 +1249,8 @@ function pendBoxHTML(c,sel){let inDay=o=>(!sel||o.date===sel);
 let pre=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
 let done=S.orders.filter(o=>o.code===c&&["已分配","运行中","已外包","已完成"].includes(o.status)&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
 let tot=pre.length+done.length;
-return `<div class="pcode${tot?" has":" empty"}"><b>${c}</b> ${pre.length}单${done.length?`<span class="pdone-n">（已派 ${done.length}）</span>`:""}<span class="times">${tot?pre.map(o=>`<span class="tline">${pendLineHTML(o,sel)}</span>`).join("")+done.map(o=>`<span class="tline pdone">${pendLineHTML(o,sel)} · ${esc(pendDoneTag(o))}</span>`).join(""):"—"}</span></div>`}
+let who=[...new Set(done.map(o=>o.status==="已外包"?(o.outsource||"外包"):(drv(o.driverId)?.name||"")))].filter(Boolean);
+return `<div class="pcode${tot?" has":" empty"}"><b>${c}</b>${who.length?` <span class="pwho">${esc(who.join("、"))}</span>`:""} ${pre.length}单${done.length?`<span class="pdone-n">（已派 ${done.length}）</span>`:""}<span class="times">${tot?pre.map(o=>`<span class="tline">${pendLineHTML(o,sel)}</span>`).join("")+done.map(o=>`<span class="tline pdone">${pendLineHTML(o,sel)} · ${esc(pendDoneTag(o))}</span>`).join(""):"—"}</span></div>`}
 /* 按司机/外包名字分组的框（v2026.12.24.8）：当天全部已派司机/外包/运行中/已完成的单按名字归组，框头写名字+单数、框内一单一行按时间排；
    不看代号，历史代号被清掉的已派单也归得进来。外包框头名字后带「外包」小字，和司机框分开 */
 function pendNameBoxesHTML(sel){let inDay=o=>(!sel||o.date===sel);
@@ -1263,7 +1267,10 @@ let asgN=S.orders.filter(o=>inBd(o)&&(["已分配","运行中","已外包"].incl
 let missN0=S.orders.filter(o=>inBd(o)&&o.status!=="已取消"&&missing(o).length).length;
 let tabs=[["today","今日订单",null],["pending","待分配",pendN,"待分配，"+bdLb+"还有 "+pendN+" 单没分"],["assigned","已分配",asgN,"已分配，"+bdLb+"共 "+asgN+" 单"],["collect","收集表",missN0,"收集表，"+bdLb+"还有 "+missN0+" 单待补"],["all","全部/新建",null]];
 let h=`<h2>订单</h2><div class="row stickybar">${tabs.map(x=>`<button class="${S.orderTab===x[0]?"":"ghost"}" ${x[3]?`aria-label="${esc(x[3])}"`:""} onclick="setOrderTab('${x[0]}')">${x[1]}${x[2]!=null?` <span class="tag ${x[0]==="pending"&&x[2]?"miss":"st"}">${x[2]}</span>`:""}</button>`).join("")}<span class="sp"></span><button onclick="orderForm()">＋ 新建订单</button><button class="ghost" onclick="importOrdersUI()">导入Excel/CSV</button><button class="ghost" onclick="batchPrintDocs()">批量打印受理书/指示书</button></div>`;
+h+=`<div class="card row" style="align-items:center;gap:8px;margin-top:8px"><b>🔍 找单</b><input id="ordQTop" aria-label="搜索订单：订单号、客人姓名、电话或航班" placeholder="订单号 / 客人姓名 / 电话 / 航班" value="${esc(S.orderQ||"")}" style="flex:1;min-width:140px" onkeydown="if(event.key==='Enter'&&!event.isComposing){S.orderQ=this.value;save();render()}"><button onclick="S.orderQ=document.getElementById('ordQTop').value;save();render()">搜索</button>${(S.orderQ||"").trim()?`<button class="ghost" onclick="S.orderQ='';save();render()">清除</button>`:""}</div>`;
 h+=orderDateBar(); /* 收集表也带日期选择、按所选日期过滤,数字和列表对上;其他日期待补数在收集表里明说,不藏单 */
+let _qTop=(S.orderQ||"").trim();
+if(_qTop&&S.orderTab!=="all"){let res=S.orders.filter(o=>o.status!=="已取消"&&orderMatch(o,_qTop)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);h+=`<h3 style="margin:10px 0 8px">搜「${esc(_qTop)}」共 ${res.length} 单（全部日期）</h3>`+(res.length?res.slice(0,60).map(o=>pendingCard(o)).join(""):'<div class="card muted">没有符合的订单，换个关键词试试</div>');return h}
 if(S.orderTab==="today"){let d=sel||t;let tod=S.orders.filter(o=>o.date===d&&o.status!=="已取消").sort((a,b)=>a.time<b.time?-1:1);
 let other=tod.filter(o=>o.seats!==10&&o.seats!==7);
 let g10=tod.filter(o=>o.seats===10),g7=tod.filter(o=>o.seats===7);
@@ -1301,9 +1308,9 @@ h+=(sel?`<h3 style="margin:10px 0 8px">${esc(orderDateLabel(sel))} 已分配共$
 +(S.role==="admin"&&allA.length?asgSelBar(allA.map(o=>o.id)):"")
 +capNote("assignedCode"+(sel||"all"),codedA.length,shownC.length)
 +codeNavHTML
-+(codeGroups.map(([c,os])=>{let full=codedA.filter(o=>o.code===c);let gi=S.role!=="driver"?regFwdGroup(c,full):-1;return `<div class="codegrp" id="codegrp-${c}"><h3 style="margin:12px 0 7px">预排 ${c}（${full.length}单，还没派真司机）${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${c}组${full.length}单）</button>`:""}</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
++(codeGroups.map(([c,os])=>{let full=codedA.filter(o=>o.code===c);let gi=S.role!=="driver"?regFwdGroup(c,full):-1;return `<div class="codegrp" id="codegrp-${c}"><h3 style="margin:12px 0 7px">预排 ${c}（${full.length}单，还没派真司机）${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${c}组${full.length}单）</button>`:""}</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
 +capNote("assigned"+(sel||"all"),realA.length,shownA.length)
-+(Object.entries(groups).map(([k,os])=>{let gi=S.role!=="driver"?regFwdGroup(k.replace(/^外包 /,""),os):-1;return `<h3 style="margin:12px 0 7px">${esc(k)}（${os.length}单）${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${os.length}单）</button>`:""}</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div>`}).join(""))
++(Object.entries(groups).map(([k,os])=>{let gi=S.role!=="driver"?regFwdGroup(k.replace(/^外包 /,""),os):-1;return `<h3 style="margin:12px 0 7px">${esc(k)}（${os.length}单）${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${os.length}单）</button>`:""}</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div>`}).join(""))
 +(!allA.length?`<p>${sel?esc(orderDateLabel(sel))+" 无已分配（点上面「全部日期」看全部）":"无已分配"}</p>`:"")}
 else if(S.orderTab==="collect"){let os=S.orders.filter(o=>o.status!=="已取消"&&(!sel||o.date===sel))
 .sort((a,b)=>{let d=(missing(b).length>0)-(missing(a).length>0);return d||((a.date+a.time)<(b.date+b.time)?1:-1)});
@@ -1408,9 +1415,10 @@ if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);notifyDriver
 o.history.push({at:nowStr(),who:"Aki",what:"派外包 "+o.outsource+" "+yen(o.outAmt)+"，自动生成外包记录进结算"});log("外包 "+o.no);save();closeModal();render()}
 /* 订单卡「退回未分配」一键入口（Aki 2026-12-19定）：不用进派单弹窗，确认框写明解除哪位司机/哪台车防误点 */
 function unassignUI(id){if(!requirePerm("dispatch"))return;let o=ord(id);if(!o){toast("订单不存在，刷新后再退回");return}
-if(o.status!=="已分配"){toast("这单现在是「"+o.status+"」，只有已分配的单能从卡片退回未分配");return}
-let dn=drv(o.driverId)?.name||"司机",vp=veh(o.vehicleId)?.plate||"车辆";
-confirmBox(o.date+" "+o.time+" "+o.type+" "+o.guest+"（"+dispNo(o)+"）退回未分配？订单回到待分配，"+dn+" / "+vp+"解除绑定，司机端会收到「订单已取消分配」通知、这单从他列表消失。","退回未分配",()=>unassign(id))}
+if(!["已分配","已外包","运行中"].includes(o.status)){toast("这单现在是「"+o.status+"」，只有已分配/已外包/运行中的单能退回未分配");return}
+let dn=o.status==="已外包"?("外包 "+(o.outsource||"")):(drv(o.driverId)?.name||"司机"),vp=veh(o.vehicleId)?.plate||"";
+let tail=o.status==="运行中"?"⚠ 这单司机已出发，退回后请马上电话告诉司机。":o.status==="已外包"?"外包那边请你另外通知一声。":"司机端会收到「订单已取消分配」通知、这单从他列表消失。";
+confirmBox(o.date+" "+o.time+" "+o.type+" "+o.guest+"（"+dispNo(o)+"）退回未分配？订单回到待分配，"+dn+(vp?" / "+vp:"")+"解除绑定。"+tail,"退回未分配",()=>unassign(id))}
 function unassign(id){if(!requirePerm("dispatch"))return;let o=ord(id);if(!o||o.status==="已取消"){toast("这单已取消，先点「恢复这单」");return}
 if(o.status==="待分配"&&!o.driverId&&!o.outsource&&!o.selfAdded){closeModal();toast("这单已在待分配，无需重复退回");return} /* 幂等 */if(DB_MODE==="db"){dbUnassign(o);return}if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);let _hadDriver=!!(o.driverId||o.pendingDriverId);notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已取消分配（退回待分配），暂不用去："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+o.no+"）");o.status="待分配";o.driverId="";o.vehicleId="";o.outsource="";o.outAmt=0;o.selfAdded=false;o.pendingDriverId="";o.history.push({at:nowStr(),who:"Aki",what:"退回待分配，司机/车辆解除绑定"+(_hadDriver?"，已通知司机取消分配":"")});log("退回待分配 "+o.no);save();closeModal();render();toast("已退回待分配，司机/车辆已解除绑定"+(_hadDriver?"，已通知司机订单取消分配":""))}
 /* ===== 第七轮：客人临时改时间/航班延误快速改单 =====
@@ -8485,7 +8493,15 @@ let q=c.from("orders").update(patch).eq("id",o.id);
 if(o._v!=null)q=q.eq("version",o._v); /* 带版本号：别人先改过就写不进去，不顶掉 */
 let {data,error}=await q.select("id,version,status,driver_id,vehicle_id");
 if(error)throw new Error(dbErrMsg(error));
-if(!data||!data.length)throw dbConflictErr();
+if(!data||!data.length){ /* 版本对不上（页面数据旧了）：读回最新版本，用同一份改动重试一次，不让派单/退回白点 */
+let r=await c.from("orders").select("version").eq("id",o.id).maybeSingle();
+if(r.error||!r.data)throw dbConflictErr();
+o._v=r.data.version;
+let q2=c.from("orders").update(patch).eq("id",o.id).eq("version",o._v);
+let r2=await q2.select("id,version,status,driver_id,vehicle_id");
+if(r2.error)throw new Error(dbErrMsg(r2.error));
+if(!r2.data||!r2.data.length)throw dbConflictErr();
+data=r2.data}
 o._v=data[0].version;return data[0]}
 async function dbUpsertRow(table,match,fields){let c=sbClient();if(!c)throw new Error("登录组件没加载出来");
 let q=c.from(table).select("id,version").is("deleted_at",null);
