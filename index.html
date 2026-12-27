@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.27.3">
+<meta name="am-app-version" content="2026.12.27.4">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -328,6 +328,12 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 .pcode .pwho{font-weight:700;color:var(--acc)}
 .pcode .pwho-b{font-size:16px;color:var(--acc)}
 .pcode .pcode-sm{font-size:11px;color:var(--mut);font-weight:600}
+.gnav{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.gnav-b{border:1px solid var(--line);background:var(--glass);color:var(--txt);border-radius:999px;padding:7px 13px;font-size:14px;font-weight:700;min-height:40px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.gnav-b .gdot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.codegrp>h3,.namegrp>h3{border-left:6px solid var(--gc,#999);padding-left:8px;background:color-mix(in srgb,var(--gc,#999) 12%,transparent);border-radius:0 8px 8px 0}
+.codegrp .pendcard,.namegrp .pendcard{border-left:5px solid var(--gc,#999)}
+.namegrp.flash{animation:codeflash 1.5s ease}
 .pcode.pname b{font-size:16px}
 .gname{font-size:15.5px;color:var(--txt)}
 .pcode b{font-size:15px}.pcode .times{display:block;font-size:11px;color:var(--mut);overflow-wrap:anywhere}
@@ -505,7 +511,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.27.3"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.27.4"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1264,6 +1270,9 @@ return keys.map(k=>{let g=groups[k];let os=g.os.sort((a,b)=>(a.date+a.time)<(b.d
 const FOLD={};
 function foldBtnHTML(key){return `<button class="ghost" onclick="toggleFold(this)">${FOLD[key]?"▶ 展开":"▼ 收起"}</button>`}
 function toggleFold(btn){let w=btn.closest("[data-fkey]");if(!w)return;let body=w.querySelector(".foldbody");if(!body)return;let hide=body.style.display!=="none";body.style.display=hide?"none":"";FOLD[w.getAttribute("data-fkey")]=hide;btn.textContent=hide?"▶ 展开":"▼ 收起"}
+const PALETTE=["#e53935","#8e24aa","#3949ab","#00897b","#7cb342","#fb8c00","#6d4c41","#00acc1","#5e35b1","#c0ca33","#d81b60","#546e7a"];
+function grpColor(key){let h=0;let str=String(key);for(let i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))>>>0;return PALETTE[h%PALETTE.length]}
+function codeColor(c){return PALETTE[(c.charCodeAt(0)-65)%PALETTE.length]}
 function vOrders(){let t=today();let sel=_isDateStr(S.orderDate)?S.orderDate:"";
 /* 顶部三个数字跟随当前选中日期(选哪天算哪天,切换立刻变);今日订单未选日期=今天,其余页选了「全部日期」=全部日期合计。口径与各栏列表一致:待分配=还没分的(待确认+待分配未预排),已分配=预排+已派/运行中,收集表=待补 */
 let bd=sel||(S.orderTab==="today"?t:""),inBd=o=>!bd||o.date===bd,bdLb=bd?orderDateLabel(bd):"全部日期";
@@ -1308,14 +1317,14 @@ else if(S.orderTab==="assigned"){_fwdGroups=[];let allA=S.orders.filter(o=>(["�
 let codedA=allA.filter(o=>o.status==="待分配"),realA=allA.filter(o=>o.status!=="待分配");
 let shownC=capSlice("assignedCode"+(sel||"all"),codedA,120),shownA=capSlice("assigned"+(sel||"all"),realA,120),groups={};shownA.forEach(o=>{let k=o.status==="已外包"?("外包 "+(o.outsource||"未定")):(drv(o.driverId)?.name||"未定");(groups[k]=groups[k]||[]).push(o)});
 let codeGroups="ABCDEFGHIJ".split("").map(c=>[c,shownC.filter(o=>o.code===c)]).filter(x=>x[1].length);
-let codeNavHTML=codedA.length?`<div class="codenav" role="navigation" aria-label="代号快速跳转">${"ABCDEFGHIJ".split("").map(c=>{let has=codeGroups.some(g=>g[0]===c);return has?`<button class="codenav-b" onclick="jumpCode('${c}')" aria-label="跳到预排${c}组">${c}</button>`:`<button class="codenav-b off" disabled aria-label="预排${c}组暂无单">${c}</button>`}).join("")}</div>`:"";
+let gEntries=Object.entries(groups);let codeNavHTML=(codeGroups.length||gEntries.length)?`<div class="gnav" role="navigation" aria-label="分组快速跳转">${codeGroups.map(([c])=>`<button class="gnav-b" onclick="jumpGrp('codegrp-${c}')"><span class="gdot" style="background:${codeColor(c)}"></span>${c}组</button>`).join("")}${gEntries.map(([k],ni)=>`<button class="gnav-b" onclick="jumpGrp('ngrp-${ni}')"><span class="gdot" style="background:${grpColor(k)}"></span>${esc(k.startsWith("外包 ")?k.slice(3)+"（外包）":k)}</button>`).join("")}</div>`:"";
 h+=(sel?`<h3 style="margin:10px 0 8px">${esc(orderDateLabel(sel))} 已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`:`<h3 style="margin:10px 0 8px">已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`)
 +(S.role==="admin"&&allA.length?asgSelBar(allA.map(o=>o.id)):"")
 +capNote("assignedCode"+(sel||"all"),codedA.length,shownC.length)
 +codeNavHTML
-+(codeGroups.map(([c,os])=>{let full=codedA.filter(o=>o.code===c);let gi=S.role!=="driver"?regFwdGroup(c,full):-1;return `<div class="codegrp" id="codegrp-${c}" data-fkey="A|${sel}|${c}"><h3 style="margin:12px 0 7px">预排 ${c}（${full.length}单，还没派真司机） ${foldBtnHTML("A|"+sel+"|"+c)}${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${c}组${full.length}单）</button>`:""}</h3><div class="pendlist foldbody"${FOLD["A|"+sel+"|"+c]?' style="display:none"':""}>${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
++(codeGroups.map(([c,os])=>{let full=codedA.filter(o=>o.code===c);let gi=S.role!=="driver"?regFwdGroup(c,full):-1;return `<div class="codegrp" id="codegrp-${c}" data-fkey="A|${sel}|${c}" style="--gc:${codeColor(c)}"><h3 style="margin:12px 0 7px">预排 ${c}（${full.length}单，还没派真司机） ${foldBtnHTML("A|"+sel+"|"+c)}${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${c}组${full.length}单）</button>`:""}</h3><div class="pendlist foldbody"${FOLD["A|"+sel+"|"+c]?' style="display:none"':""}>${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
 +capNote("assigned"+(sel||"all"),realA.length,shownA.length)
-+(Object.entries(groups).map(([k,os])=>{let gi=S.role!=="driver"?regFwdGroup(k.replace(/^外包 /,""),os):-1;let tp={};os.forEach(o=>{let t=dispType(o);tp[t]=(tp[t]||0)+1});let tsum=["接机","送机","包车"].filter(t=>tp[t]).map(t=>t+" "+tp[t]).join(" · ");return `<div data-fkey="N|${sel}|${esc(k)}"><h3 style="margin:12px 0 7px">${esc(k)}（共${os.length}单：${tsum}） ${foldBtnHTML("N|"+sel+"|"+k)}${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${os.length}单）</button>`:""}</h3><div class="pendlist foldbody"${FOLD["N|"+sel+"|"+k]?' style="display:none"':""}>${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
++(gEntries.map(([k,os],ni)=>{let gi=S.role!=="driver"?regFwdGroup(k.replace(/^外包 /,""),os):-1;let tp={};os.forEach(o=>{let t=dispType(o);tp[t]=(tp[t]||0)+1});let tsum=["接机","送机","包车"].filter(t=>tp[t]).map(t=>t+" "+tp[t]).join(" · ");return `<div class="namegrp" id="ngrp-${ni}" data-fkey="N|${sel}|${esc(k)}" style="--gc:${grpColor(k)}"><h3 style="margin:12px 0 7px">${esc(k)}（共${os.length}单：${tsum}） ${foldBtnHTML("N|"+sel+"|"+k)}${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${os.length}单）</button>`:""}</h3><div class="pendlist foldbody"${FOLD["N|"+sel+"|"+k]?' style="display:none"':""}>${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
 +(!allA.length?`<p>${sel?esc(orderDateLabel(sel))+" 无已分配（点上面「全部日期」看全部）":"无已分配"}</p>`:"")}
 else if(S.orderTab==="collect"){let os=S.orders.filter(o=>o.status!=="已取消"&&(!sel||o.date===sel))
 .sort((a,b)=>{let d=(missing(b).length>0)-(missing(a).length>0);return d||((a.date+a.time)<(b.date+b.time)?1:-1)});
@@ -1348,6 +1357,7 @@ for(let k in vals){if(S.role==="kiki"&&o[k]!==""&&o[k]!=null&&String(o[k])!==Str
 if(changed){o.history.push({at:nowStr(),who:S.role==="admin"?"Aki":"Kiki",what:"收集表补金额（空白仍算待补，现金0算已填）"});
 log("收集表补字段 "+o.no)} /* 没改动连点保存不刷变更记录 */save();render();toast((blocked.length?"⚠ 已有金额只能Aki改，Kiki只能补空："+blocked.join("、")+"未改；":"")+(missing(o).length?"已保存，仍待补："+missing(o).join("、"):"已保存，字段齐了"))}
 function jumpCode(c){let el=document.getElementById("codegrp-"+c);if(!el)return;el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash");setTimeout(()=>el.classList.remove("flash"),1600);if(el.scrollIntoView)el.scrollIntoView({behavior:"smooth",block:"start"})}
+function jumpGrp(id){let el=document.getElementById(id);if(!el)return;el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash");setTimeout(()=>el.classList.remove("flash"),1600);if(el.scrollIntoView)el.scrollIntoView({behavior:"smooth",block:"start"})}
 function setCode(id){if(!requirePerm("dispatch"))return;if(!ord(id)){toast("订单不存在，刷新后再设代号");return}let cur=ord(id).code||"";openModal(`<h3>预排代号（${esc(dispNo(ord(id)))}）</h3><p class="muted">点一个字母即保存${cur?"，当前 "+esc(cur):""}。</p><div class="row">${"ABCDEFGHIJ".split("").map(c=>`<button class="${c===cur?"":"ghost"}" style="min-width:52px;min-height:48px;font-size:17px" onclick="applyCode('${id}','${c}')">${c}</button>`).join("")}</div><p><button class="ghost" onclick="applyCode('${id}','')">清空代号</button></p>`)}
 function applyCode(id,c){if(!requirePerm("dispatch"))return;let o=ord(id);if(!o){toast("订单不存在，刷新后再设代号");return}if(c&&!/^[A-J]$/.test(c)){toast("代号只能是A–J单个字母");return}if(o.status!=="待分配"){toast("只有待分配的单能设A–J预排代号（这单已"+o.status+"）");closeModal();return}if(DB_MODE==="db"){dbApplyCode(o,c);return}o.code=c;ord(id).history.push({at:nowStr(),who:"Aki",what:"预排代号="+(c||"清空")});let dup=c?S.orders.find(x=>x.id!==id&&x.code===c&&x.status==="待分配"&&x.date===o.date&&x.time===o.time):null;save();closeModal();renderKeepScroll();toast(c?"已预排 "+c+"，这单已进「已分配」栏"+(dup?"（⚠同日同时还有一单也是"+c+"："+dispNo(dup)+"，确认不是重了）":""):"已退回待分配")}
 function cancelOrder(id){if(!requirePerm("cancel"))return;let o0=ord(id);if(!o0)return;if(o0.status==="已取消"){toast("这单已取消，不用重复取消");return} /* 幂等：重复取消不刷历史、不重复通知司机 */
