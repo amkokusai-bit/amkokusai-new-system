@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.27.1">
+<meta name="am-app-version" content="2026.12.27.2">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -505,7 +505,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.27.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.27.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1261,6 +1261,9 @@ let groups={};let keys=[];
 done.forEach(o=>{let out=o.status==="已外包";let nm=out?(o.outsource||"外包"):((drv(o.driverId)||{}).name||"已派司机");let k=(out?"O|":"D|")+nm;if(!groups[k]){groups[k]={nm:nm,out:out,os:[]};keys.push(k)}groups[k].os.push(o)});
 keys.sort((a,b)=>{let fa=groups[a].os.map(o=>o.date+o.time).sort()[0],fb=groups[b].os.map(o=>o.date+o.time).sort()[0];return fa<fb?-1:fa>fb?1:(groups[a].nm<groups[b].nm?-1:1)});
 return keys.map(k=>{let g=groups[k];let os=g.os.sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);return `<div class="pcode has pname"><b>${esc(g.nm)}</b>${g.out?` <span class="pdone-n">外包</span>`:""} ${os.length}单<span class="times">${os.map(o=>`<span class="tline">${pendLineHTML(o,sel)}</span>`).join("")}</span></div>`}).join("")}
+const FOLD={};
+function foldBtnHTML(key){return `<button class="ghost" onclick="toggleFold(this)">${FOLD[key]?"▶ 展开":"▼ 收起"}</button>`}
+function toggleFold(btn){let w=btn.closest("[data-fkey]");if(!w)return;let body=w.querySelector(".foldbody");if(!body)return;let hide=body.style.display!=="none";body.style.display=hide?"none":"";FOLD[w.getAttribute("data-fkey")]=hide;btn.textContent=hide?"▶ 展开":"▼ 收起"}
 function vOrders(){let t=today();let sel=_isDateStr(S.orderDate)?S.orderDate:"";
 /* 顶部三个数字跟随当前选中日期(选哪天算哪天,切换立刻变);今日订单未选日期=今天,其余页选了「全部日期」=全部日期合计。口径与各栏列表一致:待分配=还没分的(待确认+待分配未预排),已分配=预排+已派/运行中,收集表=待补 */
 let bd=sel||(S.orderTab==="today"?t:""),inBd=o=>!bd||o.date===bd,bdLb=bd?orderDateLabel(bd):"全部日期";
@@ -1300,7 +1303,7 @@ return `<h3 style="margin:12px 0 7px">${esc(orderDateLabel(g.date))} · ${os.fil
 let shownD=capSlice("pendingDone"+(sel||"all"),doneP);
 let groupsD=[];shownD.forEach(o=>{let g=groupsD[groupsD.length-1];if(!g||g.date!==o.date)groupsD.push(g={date:o.date,os:[]});g.os.push(o)});
 h+=doneP.length?capNote("pendingDone"+(sel||"all"),doneP.length,shownD.length)+groupsD.map(g=>{let c10=g.os.filter(o=>o.seats===10),c7=g.os.filter(o=>o.seats===7),cO=g.os.filter(o=>o.seats!==10&&o.seats!==7);
-return `<div class="donezone"><h3 style="margin:10px 0 7px">已分配（当天全部）· ${esc(orderDateLabel(g.date))} · ${doneP.filter(x=>x.date===g.date).length}单已分完（置灰，不用再分）</h3><div class="grid2"><div><h3>10座（${c10.length}单）</h3><div class="pendlist">${c10.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div><div><h3>7座（${c7.length}单）</h3><div class="pendlist">${c7.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div></div>${cO.length?`<h3>其他座数（${cO.length}单）</h3><div class="pendlist">${cO.map(o=>pendingCard(o)).join("")}</div>`:""}</div>`}).join(""):""}
+return `<div class="donezone" data-fkey="D|${g.date}"><h3 style="margin:10px 0 7px">已分配（当天全部）· ${esc(orderDateLabel(g.date))} · ${doneP.filter(x=>x.date===g.date).length}单已分完（置灰，不用再分） ${foldBtnHTML("D|"+g.date)}</h3><div class="foldbody"${FOLD["D|"+g.date]?' style="display:none"':""}><div class="grid2"><div><h3>10座（${c10.length}单）</h3><div class="pendlist">${c10.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div><div><h3>7座（${c7.length}单）</h3><div class="pendlist">${c7.map(o=>pendingCard(o)).join("")||"<p class='muted'>无</p>"}</div></div></div>${cO.length?`<h3>其他座数（${cO.length}单）</h3><div class="pendlist">${cO.map(o=>pendingCard(o)).join("")}</div>`:""}</div></div>`}).join(""):""}
 else if(S.orderTab==="assigned"){_fwdGroups=[];let allA=S.orders.filter(o=>(["已分配","运行中","已外包"].includes(o.status)||(o.status==="待分配"&&/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* A–J预排单也进已分配栏按代号分组，不只显示派了真司机的（Aki 2026-12-21） */
 let codedA=allA.filter(o=>o.status==="待分配"),realA=allA.filter(o=>o.status!=="待分配");
 let shownC=capSlice("assignedCode"+(sel||"all"),codedA,120),shownA=capSlice("assigned"+(sel||"all"),realA,120),groups={};shownA.forEach(o=>{let k=o.status==="已外包"?("外包 "+(o.outsource||"未定")):(drv(o.driverId)?.name||"未定");(groups[k]=groups[k]||[]).push(o)});
@@ -1310,9 +1313,9 @@ h+=(sel?`<h3 style="margin:10px 0 8px">${esc(orderDateLabel(sel))} 已分配共$
 +(S.role==="admin"&&allA.length?asgSelBar(allA.map(o=>o.id)):"")
 +capNote("assignedCode"+(sel||"all"),codedA.length,shownC.length)
 +codeNavHTML
-+(codeGroups.map(([c,os])=>{let full=codedA.filter(o=>o.code===c);let gi=S.role!=="driver"?regFwdGroup(c,full):-1;return `<div class="codegrp" id="codegrp-${c}"><h3 style="margin:12px 0 7px">预排 ${c}（${full.length}单，还没派真司机）${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${c}组${full.length}单）</button>`:""}</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
++(codeGroups.map(([c,os])=>{let full=codedA.filter(o=>o.code===c);let gi=S.role!=="driver"?regFwdGroup(c,full):-1;return `<div class="codegrp" id="codegrp-${c}" data-fkey="A|${sel}|${c}"><h3 style="margin:12px 0 7px">预排 ${c}（${full.length}单，还没派真司机） ${foldBtnHTML("A|"+sel+"|"+c)}${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${c}组${full.length}单）</button>`:""}</h3><div class="pendlist foldbody"${FOLD["A|"+sel+"|"+c]?' style="display:none"':""}>${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
 +capNote("assigned"+(sel||"all"),realA.length,shownA.length)
-+(Object.entries(groups).map(([k,os])=>{let gi=S.role!=="driver"?regFwdGroup(k.replace(/^外包 /,""),os):-1;return `<h3 style="margin:12px 0 7px">${esc(k)}（${os.length}单）${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${os.length}单）</button>`:""}</h3><div class="pendlist">${os.map(o=>pendingCard(o)).join("")}</div>`}).join(""))
++(Object.entries(groups).map(([k,os])=>{let gi=S.role!=="driver"?regFwdGroup(k.replace(/^外包 /,""),os):-1;return `<div data-fkey="N|${sel}|${esc(k)}"><h3 style="margin:12px 0 7px">${esc(k)}（${os.length}单） ${foldBtnHTML("N|"+sel+"|"+k)}${S.role==="admin"?` <button class="ghost" onclick="asgSelAll([${os.map(o=>"'"+o.id+"'").join(",")}])">☑ 全选这组</button>`:""}${gi>=0?` <button class="ghost" onclick="copyFwdGroup(${gi})">📋 复制转发文本（${os.length}单）</button>`:""}</h3><div class="pendlist foldbody"${FOLD["N|"+sel+"|"+k]?' style="display:none"':""}>${os.map(o=>pendingCard(o)).join("")}</div></div>`}).join(""))
 +(!allA.length?`<p>${sel?esc(orderDateLabel(sel))+" 无已分配（点上面「全部日期」看全部）":"无已分配"}</p>`:"")}
 else if(S.orderTab==="collect"){let os=S.orders.filter(o=>o.status!=="已取消"&&(!sel||o.date===sel))
 .sort((a,b)=>{let d=(missing(b).length>0)-(missing(a).length>0);return d||((a.date+a.time)<(b.date+b.time)?1:-1)});
