@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.29.1">
+<meta name="am-app-version" content="2026.12.29.2">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -372,6 +372,12 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 .pcode.has{border-color:var(--acc)}.pcode.empty{opacity:.55}
 /* 2026-12-24 v2026.12.24.6 预排进度框里已派单置灰行：分配完的单在代号框里也看得见（Aki：分配完的也要能看到） */
 .pcode .times .tline.pdone{opacity:.55}
+/* v2026.12.29.2 预排小单拖拽：行首把手（仅未派单），框内调顺序/拖到别的框换组 */
+.plh{display:inline-block;cursor:grab;color:var(--mut);padding:1px 4px 1px 1px;margin-left:-1px;touch-action:none;-webkit-user-select:none;user-select:none;font-size:11px;line-height:1}
+.plh:active{cursor:grabbing}
+.pcode .times .tline.pdrag{opacity:.45;outline:1px dashed var(--acc);outline-offset:-1px;pointer-events:none}
+.pcode.pdrop{outline:2px solid var(--acc);outline-offset:-2px}
+body.pdragging{-webkit-user-select:none;user-select:none}
 .pcode .pdone-n{font-size:10.5px;color:var(--mut);font-weight:normal}
 /* 2026-12-24 v2026.12.24.8 代号框后面按司机/外包名字分组的框：分完了也能看到单子，代号换成名字（Aki原话） */
 .pcode.pname{border-style:dashed}
@@ -515,7 +521,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.29.1"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.29.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1268,11 +1274,11 @@ function outCity(o){let pairs=[[o.from,o.fromAddr],[o.to,o.toAddr]];for(let pr o
 function typeHTML(o){let t=dispType(o);let c=(t==="接机"||t==="接站")?"tpk":t==="送机"?"tdp":"tch";return `<span class="${c}">${esc(t)}</span>`} /* v2026.12.25.2 Aki: 接机蓝/送机橙/包车紫 颜色区分; 接站同接机蓝 */
 function pendLineHTML(o,sel){let oc=outCity(o);return `${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${typeHTML(o)}${o.seats?"·"+o.seats+"座":""}${oc?` <span class="oc">⚠${esc(oc)}</span>`:""}`}
 function pendBoxHTML(c,sel){let inDay=o=>(!sel||o.date===sel);
-let pre=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
+let pre=S.orders.filter(o=>o.code===c&&o.status==="待分配"&&inDay(o)).sort(pendPreCmp(c));
 let done=S.orders.filter(o=>o.code===c&&["已分配","运行中","已外包","已完成"].includes(o.status)&&inDay(o)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1);
 let tot=pre.length+done.length;
 let who=[...new Set(done.map(o=>o.status==="已外包"?(o.outsource||"外包"):(drv(o.driverId)?.name||"")))].filter(Boolean);
-return `<div class="pcode${tot?" has":" empty"}${S.role==="admin"?" hasmv":""}" data-bkey="C|${c}">${who.length?`<b class="pwho-b">${esc(who.join("、"))}</b> <span class="pcode-sm">${c}组</span>`:`<b>${c}</b>`} ${pre.length}单${done.length?`<span class="pdone-n">（已派 ${done.length}）</span>`:""}<span class="times">${tot?pre.map(o=>`<span class="tline">${pendLineHTML(o,sel)}</span>`).join("")+done.map(o=>`<span class="tline pdone">${pendLineHTML(o,sel)} · ${esc(pendDoneTag(o))}</span>`).join(""):"—"}</span>${boxMvHTML()}</div>`}
+return `<div class="pcode${tot?" has":" empty"}${S.role==="admin"?" hasmv":""}" data-bkey="C|${c}">${who.length?`<b class="pwho-b">${esc(who.join("、"))}</b> <span class="pcode-sm">${c}组</span>`:`<b>${c}</b>`} ${pre.length}单${done.length?`<span class="pdone-n">（已派 ${done.length}）</span>`:""}<span class="times">${tot?pre.map(o=>pendDraggable(o)?`<span class="tline pline" data-oid="${o.id}" data-pcode="${c}"><span class="plh" data-pdrag="1" title="按住拖：框内调顺序，拖到别的代号框换组">⠿</span>${pendLineHTML(o,sel)}</span>`:`<span class="tline">${pendLineHTML(o,sel)}</span>`).join("")+done.map(o=>`<span class="tline pdone">${pendLineHTML(o,sel)} · ${esc(pendDoneTag(o))}</span>`).join(""):"—"}</span>${boxMvHTML()}</div>`}
 /* 按司机/外包名字分组的框（v2026.12.24.8）：当天全部已派司机/外包/运行中/已完成的单按名字归组，框头写名字+单数、框内一单一行按时间排；
    不看代号，历史代号被清掉的已派单也归得进来。外包框头名字后带「外包」小字，和司机框分开 */
 function pendNameBoxList(sel){let inDay=o=>(!sel||o.date===sel);
@@ -1290,6 +1296,68 @@ function boxSortedKeys(keys){return keys.map((k,i)=>({k:k,p:BOXORDER.indexOf(k)<
 function pendBoxList(sel){let list="ABCDEFGHIJ".split("").map(c=>({k:"C|"+c,h:pendBoxHTML(c,sel)}));return list.concat(pendNameBoxList(sel))}
 function pendBoxesHTML(sel){let list=pendBoxList(sel);let by={};list.forEach(x=>by[x.k]=x.h);return boxSortedKeys(list.map(x=>x.k)).map(k=>by[k]).join("")}
 function moveBoxEl(btn,dir){let box=btn.closest("[data-bkey]");if(!box)return;let key=box.getAttribute("data-bkey");let sel=_isDateStr(S.orderDate)?S.orderDate:"";let keys=boxSortedKeys(pendBoxList(sel).map(x=>x.k));let i=keys.indexOf(key),j=i+dir;if(i<0||j<0||j>=keys.length)return;let t=keys[i];keys[i]=keys[j];keys[j]=t;BOXORDER=keys.concat(BOXORDER.filter(k=>!keys.includes(k)));saveBoxOrder();render()}
+/* v2026.12.29.2 Aki定版: 预排进度框里的小单可拖——框内上下拖调显示顺序（存本机 am_pendorder_v1、刷新不丢，
+   存法与上面框顺序 am_boxorder_v1 同一套路），拖到另一个代号框=换组（走原 applyCode 写库路径，不另造）；
+   只有还没派的单能拖：待分配+有A–J代号+没绑司机/外包（pendDraggable），已派的单不渲染把手、拖不动。
+   手动顺序只管显示、不动订单时间；没被拖过的单仍按日期+时间排。拖动中只改 DOM 位置，松手才落存/写库，
+   拖到框外/取消（pointercancel）直接重渲染恢复原样，不会写坏数据 */
+function pendDraggable(o){return S.role==="admin"&&o.status==="待分配"&&/^[A-J]$/.test(o.code||"")&&!o.driverId&&!o.outsource}
+let PENDORDER={};try{PENDORDER=JSON.parse(localStorage.getItem("am_pendorder_v1")||"{}")}catch(e){PENDORDER={}}
+function savePendOrder(){try{localStorage.setItem("am_pendorder_v1",JSON.stringify(PENDORDER))}catch(e){}}
+function pendPreCmp(c){let pos={};(PENDORDER[c]||[]).forEach((id,i)=>{if(!(id in pos))pos[id]=i});
+return (a,b)=>{let pa=pos[a.id],pb=pos[b.id];if(pa!=null&&pb!=null&&pa!==pb)return pa-pb;if(pa!=null)return -1;if(pb!=null)return 1;return (a.date+a.time)<(b.date+b.time)?-1:1}}
+/* 把某代号框当前视图里小单的新次序并回存量：视图外的单（别的日期的）原位不动，只替换视图内单的相对次序，新单没存过的按视图次序补到后面 */
+function pendSetOrder(code,viewIds){let stored=(PENDORDER[code]||[]).slice();let vset=new Set(viewIds);let out=[],vi=0;
+stored.forEach(id=>{out.push(vset.has(id)?viewIds[vi++]:id)});
+while(vi<viewIds.length)out.push(viewIds[vi++]);
+PENDORDER[code]=out;savePendOrder()}
+function pendRemoveFromOrder(code,id){if(PENDORDER[code]&&PENDORDER[code].includes(id)){PENDORDER[code]=PENDORDER[code].filter(x=>x!==id);savePendOrder()}}
+let _pdrag=null;
+function pendDragStart(e){if(S.role!=="admin")return;let h=e.target&&e.target.closest?e.target.closest(".plh"):null;if(!h)return;
+let row=h.closest(".tline.pline");if(!row)return;let oid=row.getAttribute("data-oid"),code=row.getAttribute("data-pcode");
+let o=ord(oid);if(!o||!pendDraggable(o)||o.code!==code)return;
+e.preventDefault();
+_pdrag={oid:oid,code:code,row:row,sx:e.clientX,sy:e.clientY,on:false};
+window.addEventListener("pointermove",pendDragMove,true);
+window.addEventListener("pointerup",pendDragEnd,true);
+window.addEventListener("pointercancel",pendDragCancel,true)}
+function pendDragMove(e){let d=_pdrag;if(!d)return;
+if(!d.on){if(Math.abs(e.clientX-d.sx)+Math.abs(e.clientY-d.sy)<7)return;d.on=true;d.row.classList.add("pdrag");document.body.classList.add("pdragging")}
+e.preventDefault();
+let el=document.elementFromPoint(e.clientX,e.clientY);let box=el&&el.closest?el.closest(".pcode"):null;
+document.querySelectorAll(".pcode.pdrop").forEach(b=>{if(b!==box)b.classList.remove("pdrop")});
+if(!box||!/^C\|[A-J]$/.test(box.getAttribute("data-bkey")||""))return;
+box.classList.add("pdrop");
+let times=box.querySelector(".times");if(!times)return;
+let before=null;
+for(let r of times.querySelectorAll(".tline")){if(r===d.row)continue;let rc=r.getBoundingClientRect();if(e.clientY<rc.top+rc.height/2){before=r;break}}
+if(before){if(d.row.parentNode!==times||d.row.nextElementSibling!==before)times.insertBefore(d.row,before);return}
+let lastPre=null,firstDone=null;
+times.querySelectorAll(".tline").forEach(r=>{if(r===d.row)return;if(r.classList.contains("pdone")){if(!firstDone)firstDone=r}else lastPre=r});
+if(lastPre){if(d.row.parentNode!==times||lastPre.nextElementSibling!==d.row)times.insertBefore(d.row,lastPre.nextElementSibling)}
+else if(firstDone){if(d.row.parentNode!==times||d.row.nextElementSibling!==firstDone)times.insertBefore(d.row,firstDone)}
+else if(d.row.parentNode!==times)times.appendChild(d.row)}
+function pendDragCleanup(){window.removeEventListener("pointermove",pendDragMove,true);
+window.removeEventListener("pointerup",pendDragEnd,true);
+window.removeEventListener("pointercancel",pendDragCancel,true);
+document.querySelectorAll(".pcode.pdrop").forEach(b=>b.classList.remove("pdrop"));
+document.body.classList.remove("pdragging");
+if(_pdrag&&_pdrag.row)_pdrag.row.classList.remove("pdrag")}
+function pendDragEnd(e){let d=_pdrag;if(!d)return;pendDragCleanup();_pdrag=null;
+if(!d.on)return; /* 只是点了一下把手，没拖动，什么都不做 */
+let box=d.row.closest(".pcode");let m=box?/^C\|([A-J])$/.exec(box.getAttribute("data-bkey")||""):null;
+if(!m){render();return} /* 落点不在代号框里：重渲染恢复原样，不落存不写库 */
+let target=m[1];
+let viewIds=[...box.querySelectorAll(".tline.pline")].map(r=>r.getAttribute("data-oid"));
+if(target===d.code){pendSetOrder(target,viewIds);renderKeepScroll();return}
+/* 换组：先过权限/写入忙检查（不过就整体放弃、本机顺序也不动），再更新本机顺序，最后走原 applyCode 写库读回 */
+if(!canDo("dispatch")){toast("此操作仅Aki可做，Kiki不能派单/外包，未换组");render();return}
+if(DB_MODE==="db"&&typeof _dbBusy!=="undefined"&&_dbBusy){toast("正在写入数据库，请稍候…");render();return}
+pendRemoveFromOrder(d.code,d.oid);
+pendSetOrder(target,viewIds);
+applyCode(d.oid,target)}
+function pendDragCancel(){if(!_pdrag)return;pendDragCleanup();_pdrag=null;render()}
+document.addEventListener("pointerdown",pendDragStart);
 const FOLD={};
 function foldBtnHTML(key){return `<button class="ghost" onclick="toggleFold(this)">${FOLD[key]?"▶ 展开":"▼ 收起"}</button>`}
 function toggleFold(btn){let w=btn.closest("[data-fkey]");if(!w)return;let body=w.querySelector(".foldbody");if(!body)return;let hide=body.style.display!=="none";body.style.display=hide?"none":"";FOLD[w.getAttribute("data-fkey")]=hide;btn.textContent=hide?"▶ 展开":"▼ 收起"}
@@ -1324,7 +1392,7 @@ let doneP=S.orders.filter(o=>(["已分配","运行中","已外包","已完成"].
 let realDN=doneP.filter(o=>o.status!=="待分配").length;
 let leftN=dayAllP.length-doneP.length;
 let progTxt=`共 ${dayAllP.length}单 · 已分 ${doneP.length}单（预排 ${codedN}单 · 已派司机/外包 ${realDN}单）· 还没分 ${leftN}单`;
-h+=`<div class="card pendbar"><div class="row"><h3 style="margin:0">A–J 预排进度${sel?"（"+esc(orderDateLabel(sel))+"）":"（全部日期）"}</h3><span class="sp"></span><b>${progTxt}</b>${confirmN?`<span class="tag miss">待确认 ${confirmN}单</span>`:""}</div><div class="pendcodes" style="margin-top:6px">${pendBoxesHTML(sel)}</div><div class="muted" style="margin-top:5px">${S.role==="admin"?"点卡片上的字母，这单就预排好、自动进「已分配」栏（按代号分组）；改代号/退回/派真司机去已分配栏操作。A–J是预排，还没派真司机。代号框里置灰的行是这个代号已派司机/外包的单（派单保留代号，永远留在原代号框里）；代号框后面虚线框是按司机/外包名字分组的框，分完的单在那里按名字也能看到；本页下面「已分配（当天全部）」区也全都有，不会消失。进度框右上角的 ◀ ▶ 可以把整个框往前/往后挪，顺序会自动记住。":"A–J是Aki的预排标记，预排好的单在「已分配」栏，还没派真司机。已派完的单在原代号框里置灰显示，代号框后面虚线框按司机/外包名字分组、分完的单按名字也能看到，本页下面「已分配（当天全部）」区也有。"}</div></div>`;
+h+=`<div class="card pendbar"><div class="row"><h3 style="margin:0">A–J 预排进度${sel?"（"+esc(orderDateLabel(sel))+"）":"（全部日期）"}</h3><span class="sp"></span><b>${progTxt}</b>${confirmN?`<span class="tag miss">待确认 ${confirmN}单</span>`:""}</div><div class="pendcodes" style="margin-top:6px">${pendBoxesHTML(sel)}</div><div class="muted" style="margin-top:5px">${S.role==="admin"?"点卡片上的字母，这单就预排好、自动进「已分配」栏（按代号分组）；改代号/退回/派真司机去已分配栏操作。A–J是预排，还没派真司机。代号框里置灰的行是这个代号已派司机/外包的单（派单保留代号，永远留在原代号框里）；代号框后面虚线框是按司机/外包名字分组的框，分完的单在那里按名字也能看到；本页下面「已分配（当天全部）」区也全都有，不会消失。进度框右上角的 ◀ ▶ 可以把整个框往前/往后挪，顺序会自动记住。没派的单按住行首 ⠿ 上下拖可以调顺序，拖到别的代号框就是换组；已派的单拖不动。":"A–J是Aki的预排标记，预排好的单在「已分配」栏，还没派真司机。已派完的单在原代号框里置灰显示，代号框后面虚线框按司机/外包名字分组、分完的单按名字也能看到，本页下面「已分配（当天全部）」区也有。"}</div></div>`;
 h+=`<div class="pendfix" id="pendfix"><div class="row"><b>A–J 预排进度</b><span class="sp"></span><span>${progTxt}</span></div><div class="pendcodes" style="margin-top:6px">${pendBoxesHTML(sel)}</div></div>`;
 let os=S.orders.filter(o=>(o.status==="待确认"||(o.status==="待分配"&&!/^[A-J]$/.test(o.code||"")))&&(!sel||o.date===sel)).sort((a,b)=>(a.date+a.time)<(b.date+b.time)?-1:1); /* 已点A–J预排的单进「已分配」栏，不再留在待分配（Aki 2026-12-21：分完了要跳到已分配） */
 let shownP=capSlice("pending"+(sel||"all"),os);
