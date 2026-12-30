@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2026.12.30.2">
+<meta name="am-app-version" content="2026.12.30.3">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -343,6 +343,11 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 /* v2026.12.30.1 Aki截图: 预排小单逐字断行——.hasmv 的 padding-right:42px 在窄框里把内容压到只剩十几px(钉住面板5列时每框约69px),再被 .times 的 overflow-wrap:anywhere 逐字折行。修:42px 只留给框头一行(.phead 独占一行、右内边距避开 ◀▶ 按钮),订单行用整框宽度 */
 .pcode .phead{display:block}
 .pcode.hasmv .phead{padding-right:42px}
+/* v2026.12.30.3 Aki定版: 长按框头整框派单——长按只认框头标题行；按住期间框头底色用650ms线性渐深做反馈（和触发时长同步），松手早了立刻退回、什么都不发生；屏蔽iOS长按系统菜单/选字，touch-action只留纵向滚动（滚动由浏览器接管会pointercancel自动取消长按） */
+.pcode .phead{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y;transition:background-color .15s linear}
+.pcode .phead.lpholding{background:var(--acc);color:#fff;border-radius:4px;transition:background-color .65s linear,color .65s linear}
+.pcode .phead.lpholding b,.pcode .phead.lpholding .pcode-sm,.pcode .phead.lpholding .pdone-n{color:#fff;transition:color .65s linear}
+.lprow{display:block;width:100%;text-align:left;font-size:16.5px;font-weight:600;padding:13px 12px;margin:6px 0;min-height:50px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--tx);cursor:pointer}
 .boxmv{position:absolute;top:2px;right:2px;display:flex;gap:2px}
 .boxmv button{font-size:10px;line-height:1;padding:3px 5px;min-height:20px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);color:var(--mut);cursor:pointer}
 .tpk{color:#1565c0;font-weight:700}
@@ -523,7 +528,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2026.12.30.2"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2026.12.30.3"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1360,6 +1365,76 @@ pendSetOrder(target,viewIds);
 applyCode(d.oid,target)}
 function pendDragCancel(){if(!_pdrag)return;pendDragCleanup();_pdrag=null;render()}
 document.addEventListener("pointerdown",pendDragStart);
+/* v2026.12.30.3 Aki定版: 长按预排框头整框派单。
+   手势区分（Aki原话：不要容易按错、不要混乱）：长按只认框头标题行（如「D 5单」那行），订单行、行首拖拽把手、框头右上角 ◀▶ 都不触发；
+   判定要「故意」——按住约650ms且手指移动不超过约10px才弹名单，中途移动（想滚动/拖动）或提前松手立刻取消；
+   按住期间框头底色渐深（.lpholding，650ms线性，与触发时长同步）让用户看得见正在触发。
+   名单：司机在前（在职优先）、外包在后（带「外包」标），点名字即整框派、不再二次确认；
+   写库复用一键派单/一键派外包同一路径——司机：status=assigned+driver_id（车辆留空，之后在已分配栏改派时选车）；
+   外包：status=outsourced+outsourcer_id（金额不写，留收集表后补，与一键派外包金额写失败时同一口径）。
+   整框都已派出的框（没有未派单）长按无反应，改派/退回仍走已分配栏。页面内面板与钉住面板共用 pendBoxHTML，一处生效两处。 */
+let _pendLp=null,_pendLpIds=[];
+function pendLpPre(c){let sel=_isDateStr(S.orderDate)?S.orderDate:"";return S.orders.filter(o=>o.code===c&&o.status==="待分配"&&(!sel||o.date===sel)).sort(pendPreCmp(c))}
+function pendLpStart(e){if(S.role!=="admin")return;
+let head=e.target&&e.target.closest?e.target.closest(".phead"):null;if(!head)return;
+if(e.target.closest(".boxmv"))return; /* ◀▶ 是 phead 的兄弟元素、本来就取不到 phead，双保险 */
+let box=head.closest(".pcode");if(!box)return;let m=/^C\|([A-J])$/.exec(box.getAttribute("data-bkey")||"");if(!m)return;
+if(!pendLpPre(m[1]).length)return; /* 框里没有未派单：长按无反应 */
+_pendLp={code:m[1],head:head,x:e.clientX,y:e.clientY,timer:setTimeout(pendLpFire,650)};
+head.classList.add("lpholding");
+window.addEventListener("pointermove",pendLpMove,true);
+window.addEventListener("pointerup",pendLpEnd,true);
+window.addEventListener("pointercancel",pendLpEnd,true)}
+function pendLpMove(e){let d=_pendLp;if(!d)return;
+if(Math.abs(e.clientX-d.x)>10||Math.abs(e.clientY-d.y)>10)pendLpCancel()}
+function pendLpEnd(){pendLpCancel()}
+function pendLpCancel(){let d=_pendLp;if(!d)return;_pendLp=null;
+clearTimeout(d.timer);if(d.head&&d.head.classList)d.head.classList.remove("lpholding");
+window.removeEventListener("pointermove",pendLpMove,true);
+window.removeEventListener("pointerup",pendLpEnd,true);
+window.removeEventListener("pointercancel",pendLpEnd,true)}
+function pendLpFire(){let d=_pendLp;if(!d)return;let code=d.code;pendLpCancel();
+if(!requirePerm("dispatch"))return;
+let pre=pendLpPre(code);if(!pre.length)return; /* 按住期间单被派走了就不弹 */
+_pendLpIds=pre.map(o=>o.id);
+let ds=S.drivers.slice().sort((a,b)=>(a.status==="在职"?0:1)-(b.status==="在职"?0:1)||String(a.name).localeCompare(String(b.name),"ja"));
+openModal(`<h3>把 ${code} 框 ${pre.length} 单派给谁？</h3>
+<p class="muted">点名字立刻整框派这 ${pre.length} 单，不再确认。派司机先不选车辆、派外包先不填金额，之后在已分配栏改派/补录；退回也去已分配栏。</p>
+${ds.map(d=>`<button class="lprow" onclick="pendLpDoDriver('${d.id}')">${esc(d.name)}${d.status!=="在职"?` <span class="muted">（${esc(d.status)}）</span>`:""}</button>`).join("")}
+${S.outsourcers.length?`<p class="muted" style="margin:12px 0 0">外包</p>`+S.outsourcers.map((x,i)=>`<button class="lprow" onclick="pendLpDoOut(${i})">${esc(x)} <span class="tag st">外包</span></button>`).join(""):""}
+<p><button class="ghost" style="width:100%;min-height:50px;font-size:16px" onclick="closeModal()">取消</button></p>`)}
+function pendLpOrders(){return _pendLpIds.map(id=>ord(id)).filter(o=>o&&o.status==="待分配")}
+function pendLpDoDriver(driverId){if(!requirePerm("dispatch"))return;let d=drv(driverId);if(!d)return;
+let os=pendLpOrders();if(!os.length){closeModal();toast("这些单已经不在待分配了，刷新看看");return}
+let dn=d.name;
+if(DB_MODE==="db"){dbWriteRun("整框派单",async()=>{for(let o of os){let patch={status:"assigned",driver_id:driverId,vehicle_id:null,outsourcer_id:null};dbClearActuals(o,patch);
+await dbPatchOrder(o,patch);
+try{await dbClearOutAmt(o)}catch(e){}}
+closeModal()},
+()=>"已派给 "+dn+"（"+os.length+" 单），改派去已分配栏");return}
+os.forEach(o=>{let oldDriver=o.driverId;
+if(oldDriver&&oldDriver!==driverId)notifyDriver(o,oldDriver,"🟡 订单已改派给其他司机，不用去了："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+dispNo(o)+"）");
+if(o.driverNotice&&o.driverNotice.driverId===driverId&&oldDriver!==driverId)delete o.driverNotice;
+clearRead(Object.assign({},o,{driverId}));
+if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);
+o.driverId=driverId;o.vehicleId="";o.status="已分配";o.outsource="";o.outAmt=0;o.seen=false;o.selfAdded=false;o.pendingDriverId="";
+o.history.push({at:nowStr(),who:"Aki",what:"长按整框派单 "+dn})});
+save();closeModal();render();toast("已派给 "+dn+"（"+os.length+" 单），改派去已分配栏")}
+function pendLpDoOut(idx){if(!requirePerm("dispatch"))return;let name=S.outsourcers[idx];if(!name)return;
+let os=pendLpOrders();if(!os.length){closeModal();toast("这些单已经不在待分配了，刷新看看");return}
+if(DB_MODE==="db"){let oid=dbSourceId(name,["outsourcer","both"]);
+if(!oid){toast("🔴 外包公司「"+name+"」不在数据库来源表里，未保存。先把外包公司加进数据库 sources（kind=outsourcer/both）再派外包");return}
+dbWriteRun("整框派外包",async()=>{for(let o of os){let patch={status:"outsourced",outsourcer_id:oid,driver_id:null,vehicle_id:null};dbClearActuals(o,patch);
+await dbPatchOrder(o,patch)}
+closeModal()},
+()=>"已派给 "+name+"（外包，"+os.length+" 单），改派去已分配栏");return}
+os.forEach(o=>{if(o.status==="已完成"||o.status==="运行中")clearRunRecord(o);
+notifyDriver(o,o.driverId||o.pendingDriverId,"🟡 订单已派外包，不用去了："+o.date+" "+o.time+" "+o.type+" "+o.from+"→"+o.to+"（"+dispNo(o)+"）");
+o.outsource=name;o.outAmt=0;o.status="已外包";o.driverId="";o.vehicleId="";o.selfAdded=false;o.pendingDriverId="";
+o.history.push({at:nowStr(),who:"Aki",what:"长按整框派外包 "+name+"（金额后补）"})});
+save();closeModal();render();toast("已派给 "+name+"（外包，"+os.length+" 单），改派去已分配栏")}
+document.addEventListener("pointerdown",pendLpStart);
+document.addEventListener("contextmenu",e=>{if(e.target&&e.target.closest&&e.target.closest(".phead"))e.preventDefault()}); /* 长按框头不弹系统菜单 */
 const FOLD={};
 function foldBtnHTML(key){return `<button class="ghost" onclick="toggleFold(this)">${FOLD[key]?"▶ 展开":"▼ 收起"}</button>`}
 function toggleFold(btn){let w=btn.closest("[data-fkey]");if(!w)return;let body=w.querySelector(".foldbody");if(!body)return;let hide=body.style.display!=="none";body.style.display=hide?"none":"";FOLD[w.getAttribute("data-fkey")]=hide;btn.textContent=hide?"▶ 展开":"▼ 收起"}
