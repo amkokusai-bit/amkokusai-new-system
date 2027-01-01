@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="am-app-version" content="2027.01.01.3">
+<meta name="am-app-version" content="2027.01.01.4">
 <!-- 页面版本标记：每次导出部署新版，必须把上面 meta 的 content 和脚本里 APP_VERSION 同步改成新的版本号（两处同值），司机手机靠它发现新版并自动更新；不改版本号，司机端查不到新版、还会跑旧程序 -->
 <title>AM国際交通 新车队系统</title>
 <style>
@@ -542,7 +542,7 @@ function expClass(d){if(!d||isNaN(daysTo(d)))return"red";let n=daysTo(d);return 
 function expText(d){if(!d||isNaN(daysTo(d)))return"未填（待补）";let n=daysTo(d);return d+"（"+(n<0?"已过期"+(-n)+"天":n===0?"今天到期":"还有"+n+"天")+"）"}
 const KEY="amPreviewV3";
 let DB_MODE="boot"; /* boot=确认登录中 login=登录页 db=正式数据库 demo=演示模式（演示数据，不连库） */
-const APP_VERSION="2027.01.01.3"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
+const APP_VERSION="2027.01.01.4"; /* 页面程序版本，与 head 里 am-app-version meta 同值；每次部署新版两处一起改大，司机端自动更新靠它比对（机制见下方「页面程序自动更新」） */
 let DB_LOGIN_ERR=""; // 日期时区修正版：换键使修正版种子打开即生效（今天/明天/昨天各归其位），重置亦为此套
 function seed(){const t=today(),tm=addDays(t,1),yd=addDays(t,-1);
 const O=o=>Object.assign({email:"",via:"",sign:false,childSeat:0,cnDriver:false,note:"",code:"",driverId:"",vehicleId:"",outsource:"",outAmt:0,events:[],history:[{at:t+" 08:00",who:"Kiki",what:"录入订单（演示）"}]},o);
@@ -1292,7 +1292,7 @@ function pendDoneTag(o){return o.status==="已外包"?("外包"+(o.outsource?" "
 function _isAirportP(s){return /空港|机场|機場|NGO|airport|セントレア|Centrair/i.test(s||"")} /* place is airport? */
 function _isStationP(s){let m=String(s||"").replace(/（[^）]*）|\([^)]*\)/g,"").trim();return /[駅站]$/.test(m)||/station$/i.test(m)} /* place itself is a train station (name ends with 駅/站/Station; parenthesised addresses ignored); v2026.12.30.2: 中文「站」结尾也算车站（名古屋站），接站/送站共用同一口径 */
 function dispType(o){if(o.type==="接机"&&!_isAirportP(o.from))return _isStationP(o.from)?"接站":"包车";if(o.type==="送机"&&!_isAirportP(o.to))return _isStationP(o.to)?"送站":"包车";return o.type} /* v2026.12.25.1 Aki: non-airport orders must not display as pickup/dropoff, show as charter (display only); v2026.12.28.2 Aki: station→hotel pickups display as 接站, not 接机; v2026.12.30.2 Aki: hotel→station dropoffs display as 送站, not 包车 (display only, symmetric with 接站) */
-function outCity(o){let pairs=[[o.from,o.fromAddr],[o.to,o.toAddr]];for(let pr of pairs){let ep=pr[0];if(!ep||_isAirportP(ep))continue;let s=String(ep)+" "+String(pr[1]||"");if(/名古屋|Nagoya|千種区|東区|北区|西区|中村区|中区|昭和区|瑞穂区|熱田区|中川区|港区|南区|守山区|緑区|名東区|天白区/.test(s))continue;let m=s.match(/四日市|高山|下呂|下吕|岐阜|豊田|犬山|白馬|白马|松本|金沢|金泽|伊勢|伊势|桑名|鈴鹿|鳥羽|鸟羽|岡崎|冈崎|浜松|静岡|静冈|Takayama|Gero|Gifu|Yokkaichi|Hakuba|Matsumoto|Kanazawa/);if(m){let c=m[0];c=({Takayama:"高山",Gero:"下吕",Gifu:"岐阜",Yokkaichi:"四日市",Hakuba:"白马",Matsumoto:"松本",Kanazawa:"金泽"})[c]||c;return c}return "外地"}return ""} /* v2026.12.25.1 Aki: orders starting/ending outside Nagoya get a special marker */
+function outCity(o){let pairs=[[o.from,o.fromAddr],[o.to,o.toAddr]];for(let pr of pairs){let ep=pr[0];if(!ep||_isAirportP(ep))continue;let s=String(ep)+" "+String(pr[1]||"");if(/名古屋|Nagoya|千種区|東区|北区|西区|中村区|中区|昭和区|瑞穂区|熱田区|中川区|港区|南区|守山区|緑区|名東区|天白区/.test(s))continue;let m=s.match(/四日市|高山|下呂|下吕|岐阜|豊田|犬山|白馬|白马|松本|金沢|金泽|伊勢|伊势|桑名|鈴鹿|鳥羽|鸟羽|岡崎|冈崎|浜松|静岡|静冈|Takayama|Gero|Gifu|Yokkaichi|Hakuba|Matsumoto|Kanazawa/);if(m){let c=m[0];c=({Takayama:"高山",Gero:"下吕",Gifu:"岐阜",Yokkaichi:"四日市",Hakuba:"白马",Matsumoto:"松本",Kanazawa:"金泽"})[c]||c;return c}if(/錦|锦|栄|榮|荣|Sakae|Nishiki|名駅|Meieki|久屋大通|大須|東桜|新栄/.test(s))continue;return "外地"}return ""} /* v2026.12.25.1 Aki: orders starting/ending outside Nagoya get a special marker */
 function typeHTML(o){let t=dispType(o);let c=(t==="接机"||t==="接站")?"tpk":(t==="送机"||t==="送站")?"tdp":"tch";return `<span class="${c}">${esc(t)}</span>`} /* v2026.12.25.2 Aki: 接机蓝/送机橙/包车紫 颜色区分; 接站同接机蓝; v2026.12.30.2: 送站同送机橙红 */
 function pendLineHTML(o,sel){let oc=outCity(o);return `${sel?"":o.date.slice(5)+" "}${esc(o.time)} ${typeHTML(o)}${o.seats?"·"+o.seats+"座":""}${oc?` <span class="oc">⚠${esc(oc)}</span>`:""}`}
 function pendBoxHTML(c,sel){let inDay=o=>(!sel||o.date===sel);
