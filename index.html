@@ -334,7 +334,7 @@ background:linear-gradient(180deg,transparent,var(--bg2) 38%)}
 .codegrp>h3,.namegrp>h3{border-left:6px solid var(--gc,#999);padding-left:8px;background:color-mix(in srgb,var(--gc,#999) 12%,transparent);border-radius:0 8px 8px 0}
 .codegrp .pendcard,.namegrp .pendcard{border-left:5px solid var(--gc,#999)}
 .namegrp.flash{animation:codeflash 1.5s ease}
-/* v2027.01.01.1 Aki定版（照「已分配框框预览」）：已分配组框改独立方框——明显边框+圆角+组别色左边框、框间留空隙，框头不再用长条色块；进来默认收起，收起时框内一单一行摘要，点展开才看完整卡片 */
+/* v2027.01.01.2 Aki定版（照「已分配框框预览」）：已分配组框改独立方框——明显边框+圆角+组别色左边框、框间留空隙，框头不再用长条色块；进来默认收起，收起时框内一单一行摘要，点展开才看完整卡片 */
 .codegrp,.namegrp{border:1.5px solid var(--line);border-left:6px solid var(--gc,#999);border-radius:12px;padding:6px 10px 10px;margin:14px 0 16px;background:color-mix(in srgb,var(--gc,#999) 5%,transparent)}
 .codegrp>h3,.namegrp>h3{border-left:none;background:transparent;padding-left:0;margin-top:4px!important}
 .grpdot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none;margin-right:3px}
@@ -1277,7 +1277,7 @@ return `<div class="card"><div class="row"><b>看哪天订单</b>${quick.map(([d
 <div class="row" style="margin-top:6px"><label style="margin:0">选日期<input type="date" aria-label="选日期看订单" value="${esc(eff)}" onchange="setOrderDate(this.value)"></label>${S.orderTab!=="today"?`<button class="${sel?"ghost":""}" onclick="setOrderDate('')">全部日期</button>`:""}<span class="muted">${eff?"正在看 "+esc(orderDateLabel(eff))+" 的订单":"正在看全部日期（点今天/明天/后天或选日期，只看那天）"}</span></div></div>`}
 function setOrderTab(tab){if(tab==="pending"&&S.orderTab!=="pending"&&!_isDateStr(S.orderDate))S.orderDate=addDays(today(),1);
 if(tab==="assigned"&&!_isDateStr(S.orderDate))S.orderDate=today(); /* 没选日期时:待分配默认落明天(先分明天的单)、已分配默认今天;已选了哪天就保留哪天,不把人拽走,数字和列表都跟所选日期(Aki 2026-12-21:选择天数待分配数字不变是bug) */
-if(tab==="assigned"&&S.orderTab!=="assigned")Object.keys(FOLD).forEach(k=>{if(k.startsWith("A|")||k.startsWith("N|"))delete FOLD[k]}); /* v2027.01.01.1 每次进已分配栏，组框重新默认收起（栏内操作后的重渲染不重置，Aki手动展开的状态保留） */
+if(tab==="assigned"&&S.orderTab!=="assigned")Object.keys(FOLD).forEach(k=>{if(k.startsWith("A|")||k.startsWith("N|"))delete FOLD[k]}); /* v2027.01.01.2 每次进已分配栏，组框重新默认收起（栏内操作后的重渲染不重置，Aki手动展开的状态保留） */
 S.orderTab=tab;save();render()}
 /* 预排进度面板（大面板+滑出固定面板共用这两个函数，两处永远同步）：
    代号框里除了预排单，把该代号已派真司机/外包/运行中/已完成的单也置灰列在后面（行尾带司机名或「外包」）。
@@ -1449,8 +1449,8 @@ document.addEventListener("pointerdown",pendLpStart);
 document.addEventListener("contextmenu",e=>{if(e.target&&e.target.closest&&e.target.closest(".phead"))e.preventDefault()}); /* 长按框头不弹系统菜单 */
 const FOLD={};
 function foldBtnHTML(key){return `<button class="ghost" onclick="toggleFold(this)">${FOLD[key]?"▶ 展开":"▼ 收起"}</button>`}
-function toggleFold(btn){let w=btn.closest("[data-fkey]");if(!w)return;let body=w.querySelector(".foldbody");if(!body)return;let hide=body.style.display!=="none";body.style.display=hide?"none":"";let sum=w.querySelector(".foldsum");if(sum)sum.style.display=hide?"":"none";FOLD[w.getAttribute("data-fkey")]=hide;btn.textContent=hide?"▶ 展开":"▼ 收起"} /* v2027.01.01.1: 框里有收起摘要(.foldsum)时跟着反向显隐（展开看卡片就藏摘要、收起就露摘要）；待分配页置灰区没有.foldsum，不受影响 */
-/* v2027.01.01.1 已分配组框收起摘要：一单一行（时间+类型圆点+类型·座数+客人+简短路线+航班），收起时不用展开就知道框里有什么单；类型圆点色与 typeHTML 同一套（接机/接站蓝、送机/送站橙红、包车紫） */
+function toggleFold(btn){let w=btn.closest("[data-fkey]");if(!w)return;let body=w.querySelector(".foldbody");if(!body)return;let hide=body.style.display!=="none";body.style.display=hide?"none":"";let sum=w.querySelector(".foldsum");if(sum)sum.style.display=hide?"":"none";FOLD[w.getAttribute("data-fkey")]=hide;btn.textContent=hide?"▶ 展开":"▼ 收起"} /* v2027.01.01.2: 框里有收起摘要(.foldsum)时跟着反向显隐（展开看卡片就藏摘要、收起就露摘要）；待分配页置灰区没有.foldsum，不受影响 */
+/* v2027.01.01.2 已分配组框收起摘要：一单一行（时间+类型圆点+类型·座数+客人+简短路线+航班），收起时不用展开就知道框里有什么单；类型圆点色与 typeHTML 同一套（接机/接站蓝、送机/送站橙红、包车紫） */
 const ASG_DOT={"接机":"#1565c0","接站":"#1565c0","送机":"#d84315","送站":"#d84315","包车":"#6a1b9a"};
 function asgSumLine(o){let t=dispType(o);return `<div class="asgsum-line"><span class="at">${esc(o.time)}</span><span class="adot" style="background:${ASG_DOT[t]||"#999"}"></span><span>${esc(t)}·${o.seats}座</span><b>${esc(o.guest||"客人待补")}</b><span class="aroute">${esc(shortPlace(mergePlace(o.from,o.fromAddr))||"上车待补")} → ${esc(shortPlace(mergePlace(o.to,o.toAddr))||"下车待补")}</span>${o.flight?`<span class="aflight">${esc(o.flight)}</span>`:""}</div>`}
 function asgSumHTML(os,folded){return `<div class="foldsum"${folded?"":' style="display:none"'}>${os.map(asgSumLine).join("")}</div>`}
@@ -1501,7 +1501,7 @@ else if(S.orderTab==="assigned"){_fwdGroups=[];let allA=S.orders.filter(o=>(["�
 let codedA=allA.filter(o=>o.status==="待分配"),realA=allA.filter(o=>o.status!=="待分配");
 let shownC=capSlice("assignedCode"+(sel||"all"),codedA,120),shownA=capSlice("assigned"+(sel||"all"),realA,120),groups={};shownA.forEach(o=>{let k=o.status==="已外包"?("外包 "+(o.outsource||"未定")):(drv(o.driverId)?.name||"未定");(groups[k]=groups[k]||[]).push(o)});
 let codeGroups="ABCDEFGHIJ".split("").map(c=>[c,shownC.filter(o=>o.code===c)]).filter(x=>x[1].length);
-let gEntries=Object.entries(groups);codeGroups.forEach(([c])=>{if(FOLD["A|"+sel+"|"+c]===undefined)FOLD["A|"+sel+"|"+c]=1});gEntries.forEach(([k])=>{if(FOLD["N|"+sel+"|"+k]===undefined)FOLD["N|"+sel+"|"+k]=1}); /* v2027.01.01.1 已分配组框默认收起：首次渲染先置折叠，展开按钮/卡片区/摘要区都按这个状态出 */
+let gEntries=Object.entries(groups);codeGroups.forEach(([c])=>{if(FOLD["A|"+sel+"|"+c]===undefined)FOLD["A|"+sel+"|"+c]=1});gEntries.forEach(([k])=>{if(FOLD["N|"+sel+"|"+k]===undefined)FOLD["N|"+sel+"|"+k]=1}); /* v2027.01.01.2 已分配组框默认收起：首次渲染先置折叠，展开按钮/卡片区/摘要区都按这个状态出 */
 let codeNavHTML=(codeGroups.length||gEntries.length)?`<div class="gnav" role="navigation" aria-label="分组快速跳转">${codeGroups.map(([c])=>`<button class="gnav-b" onclick="jumpGrp('codegrp-${c}')"><span class="gdot" style="background:${codeColor(c)}"></span>${c}组</button>`).join("")}${gEntries.map(([k],ni)=>`<button class="gnav-b" onclick="jumpGrp('ngrp-${ni}')"><span class="gdot" style="background:${grpColor(k)}"></span>${esc(k.startsWith("外包 ")?k.slice(3)+"（外包）":k)}</button>`).join("")}</div>`:"";
 h+=(sel?`<h3 style="margin:10px 0 8px">${esc(orderDateLabel(sel))} 已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`:`<h3 style="margin:10px 0 8px">已分配共${allA.length}单（预排 ${codedA.length}单 · 已派司机/运行中/已外包 ${realA.length}单）</h3>`)
 +(S.role==="admin"&&allA.length?asgSelBar(allA.map(o=>o.id)):"")
@@ -2767,6 +2767,7 @@ let r=parseImportAmount(v);return r.error?"":r.value};
 const cleanList=(arr,def)=>{let out=[],seen=new Set();(Array.isArray(arr)?arr:[]).forEach(x=>{let v=str(x,80).trim(),k=v.toLowerCase();
 if(v&&!seen.has(k)){seen.add(k);out.push(v)}});return out.length?out:(def||[])};
 const cleanLoc=l=>{if(!isObj(l))return undefined;
+if(l.status==="ok"&&l.airport===true&&str(l.addr,500).trim()){let x={status:"ok",airport:true,at:timeOr(l.at),addr:str(l.addr,500).trim()};if(str(l.orderId,80))x.orderId=str(l.orderId,80);return x} /* 机场专用：无坐标，地址就是订单上下车地址，清洗时不能当定位失败丢掉 */
 if(l.status==="ok"&&isFinite(+l.lat)&&isFinite(+l.lng)&&Math.abs(+l.lat)<=90&&Math.abs(+l.lng)<=180){let x={status:"ok",lat:+l.lat,lng:+l.lng,acc:isFinite(+l.acc)&&+l.acc>=0?+l.acc:null,at:timeOr(l.at)}; /* 坐标越界(999)不冒充定位成功 */
 if(str(l.addr,200).trim())x.addr=str(l.addr,200).trim(); /* 反查到的地址名留住，司机看地址不看坐标 */return x}
 if(l.status==="pending"&&Date.now()-(+l.ts||0)<=20000)return{status:"pending",ts:+l.ts||Date.now()};
@@ -3169,7 +3170,9 @@ S.orders.filter(o=>o.date===date&&o.driverId===driverId&&isDriverOrder(o)).forEa
 repVehicleEntries(r).forEach((v,i)=>{if(v.inTime)items.push([v.inTime,"归库 "+(veh(v.vehicleId)?.plate||"第"+(i+1)+"台车")+" "+(v.inOdo===""?"":v.inOdo)+"km"])});
 if(r.postCall)items.push([r.postCall.at,"归库点呼 酒精"+r.postCall.alcohol]);
 items.sort((a,b)=>a[0]<b[0]?-1:1);
+let segEdits=(r.segs||[]).map((sg,i)=>`<div class="row" style="margin:4px 0"><span>第${i+1}段 ${sg.kind==="rest"?"休息":"运行"} ${esc(sg.departAt||"—")} ${esc(sg.departPlace||"")} → ${esc(sg.arriveAt||"进行中")} ${esc(sg.arrivePlace||"")}</span><span class="sp"></span><button class="ghost small" onclick="segEdit('${sg.id}','${date}','${driverId}')">✎ 改这段（时间/地点）</button></div>`).join("");
 openModal(`<h3>${esc(d.name)} 日报时间线 ${date}</h3><div class="tl">${items.map(x=>`<div><b>${esc(x[0])}</b> ${esc(x[1])}</div>`).join("")||"暂无"}</div>
+${segEdits?`<h4>运行段（管理端可代改：司机开车时办公室帮他改）</h4>${segEdits}`:""}
 <p><button onclick="previewDailyPrint('${driverId}','${date}')">表格预览（日报）</button> <button class="ghost" onclick="editDaily('${driverId}','${date}')">编辑日报</button></p>`)}
 function edEntriesFromForm(f,r){/* 管理端编辑日报表单 -> 用车清单（第一台字段名沿用旧 outTime/outOdo/inTime/inOdo） */
 let entries=[],i=0;
@@ -4187,7 +4190,7 @@ return `<div class="segitem${cur?" cur":""}">
 <div class="segpoint"><span class="k">结束</span>${cur?`<span class="tm">进行中</span><span class="pl${p.end?"":" miss"}">${p.end?esc((s.kind==="rest"?"休息地点：":"目的地：")+p.end):"结束地点未填"}</span>`
 :`<span class="tm">${esc(s.arriveAt)}</span><span class="pl${p.end?"":" miss"}">${p.end?esc(p.end):"地点未填"}${p.endFromOrder?' <span class="muted">（订单下车地点）</span>':""}</span>`}</div>
 </div>
-${segLocLine(s,"departLoc",s.kind==="rest"?"休息开始定位":"开始定位",r)}${segLocLine(s,"arriveLoc",s.kind==="rest"?"休息结束定位":"结束定位",r)}${segLocLine(s,"pinLoc","一次定位",r)}
+${segLocLine(s,"departLoc",s.kind==="rest"?"休息开始定位":"开始定位",r)}${segLocLine(s,"arriveLoc",s.kind==="rest"?"休息结束定位":"结束定位",r)}${segLocLine(s,"pinLoc","机场专用",r)}
 <button type="button" class="subbtn segedit" onclick="segEdit('${s.id}','${r.date}')">✎ ${missPlace?"修改 / 补填地点":"修改"}第${i+1}段（改时间 / 地点）</button>
 </div>`}
 function segListHTML(r,head){let segs=segsOf(r);if(!segs.length)return"";
@@ -4198,11 +4201,13 @@ return `<h3>${esc(head||("已记录 "+segs.length+" 段 · 休息合计 "+restMi
 /* 出发/到达/休息开始/休息结束一次性定位：点击时 getCurrentPosition 只读一次，记在该段记录上。
    打卡先落记录，定位异步回填该段；失败/拒绝只标注「位置未取得」，不阻断打卡。没有持续追踪。 */
 function locText(loc){if(!loc||typeof loc!=="object")return ""; /* 坐标只进日志/历史给管理端核对，不大字显示给司机 */
+if(loc.status==="ok"&&loc.airport===true&&loc.addr)return "🛫 机场专用 "+loc.addr;
 if(loc.status==="ok"&&isFinite(+loc.lat)&&isFinite(+loc.lng))return "📍 "+(+loc.lat).toFixed(5)+", "+(+loc.lng).toFixed(5)+(loc.acc?"（精度±"+Math.round(+loc.acc)+"m）":"")+(loc.addr?" "+loc.addr:"");
 if(loc.status==="pending")return "📍 定位中…";
 return "📍 位置未取得"+(loc.reason?"（"+loc.reason+"）":"")}
 /* 司机看到的定位文字：有地址显示地址名，取不到明说「已定位（地址未取得）」，不显示原始坐标 */
 function locAddrText(loc){if(!loc||typeof loc!=="object")return "";
+if(loc.status==="ok"&&loc.airport===true&&loc.addr)return "🛫 "+loc.addr;
 if(loc.status==="pending")return "📍 定位中…";
 if(loc.status==="ok"&&isFinite(+loc.lat)&&isFinite(+loc.lng))return loc.addr?"📍 "+loc.addr:"📍 已定位（地址未取得）";
 return "📍 位置未取得"+(loc.reason?"（"+loc.reason+"）":"")}
@@ -4253,45 +4258,42 @@ p=>apply({status:"ok",lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.
 e=>apply({status:"fail",reason:e&&e.code===1?"已拒绝定位授权":e&&e.code===3?"定位超时":"无法取得位置"}),
 {enableHighAccuracy:true,timeout:10000,maximumAge:0})}
 catch(e){apply({status:"fail",reason:"定位不可用"})}}
-/* 一次定位（司机点一下才上报一次）：出发/到达/休息旁一个按钮，点一次 getCurrentPosition 只读一次当前位置，
-   上报后即结束，不持续追踪、没有开/关状态。不点不影响跑单：按订单地址走，出发/到达/休息照样各读一次位置。
-   正式模式无回读写入 driver_locations 一条（司机无读权限，带回读会被拒）；演示模式记在当日日报/当前段上。 */
+/* 机场专用按钮的状态（沿用原 pinLoc 变量名与存储字段，减少改动面）：
+   _pinLoc.last 现在存的是机场专用打上的订单地址记录（无坐标），出发时记到新段的 pinLoc 上。 */
 let _pinLoc={busy:false,last:null,err:"",dbErr:false,driverId:"",token:0};
 function pinLocStatusText(){let l=_pinLoc.last;
+if(l&&l.airport)return "机场专用 · "+l.at+" 🛫 "+l.addr;
 if(_pinLoc.busy)return "正在确定位置…";
 if(_pinLoc.err)return _pinLoc.err;
 if(l)return (l.addr?"已上报一次 · "+l.at+" 📍 "+l.addr:"已定位（地址未取得）· "+l.at+" 已上报一次")+(_pinLoc.dbErr?"（数据库上报失败，位置已记在本机日报）":"");
 return ""}
 function pinLocHTML(){return `<div class="pinloc">
-<button type="button" id="pinLocBtn" class="subbtn" style="width:100%" ${_pinLoc.busy?"disabled":""} onclick="reportPinLoc()">${_pinLoc.busy?"📍 定位中…":"📍 一次定位"}</button>
+<button type="button" id="pinLocBtn" class="subbtn" style="width:100%" onclick="reportPinLoc()">🛫 机场专用</button>
 <div id="pinLocStatus" class="status${_pinLoc.last&&!_pinLoc.err?" ok":""}" role="status">${esc(pinLocStatusText())}</div></div>`}
 function pinLocPaint(){let b=$("#pinLocBtn"),st=$("#pinLocStatus");
-if(b){b.disabled=_pinLoc.busy;b.textContent=_pinLoc.busy?"📍 定位中…":"📍 一次定位"}
+if(b){b.disabled=false;b.textContent="🛫 机场专用"}
 if(st){st.textContent=pinLocStatusText();st.className="status"+(_pinLoc.last&&!_pinLoc.err?" ok":"")}}
 function resetPinLoc(){_pinLoc.token++;_pinLoc.busy=false;_pinLoc.last=null;_pinLoc.err="";_pinLoc.dbErr=false;_pinLoc.driverId=""}
-function reportPinLoc(){if(!requireDriver()||_pinLoc.busy)return;
-if(!navigator.geolocation){_pinLoc.err="此浏览器不支持定位，未上报（不影响出发/到达/休息）";pinLocPaint();toast(_pinLoc.err);return}
-let driverId=S.driverId,token=++_pinLoc.token;
-_pinLoc.busy=true;_pinLoc.err="";_pinLoc.dbErr=false;_pinLoc.driverId=driverId;pinLocPaint();
-let fail=reason=>{if(token!==_pinLoc.token)return;_pinLoc.busy=false;_pinLoc.err=reason+"，未上报（不影响出发/到达/休息）";
-log("一次定位失败："+reason);save();pinLocPaint();toast(_pinLoc.err)};
-try{navigator.geolocation.getCurrentPosition(
-p=>{if(token!==_pinLoc.token)return;
-let loc={status:"ok",lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy||null,at:nowHM()};
-_pinLoc.busy=false;_pinLoc.last=loc;_pinLoc.err="";
+/* 机场专用（Aki 2027-01-01定，取代原「一次定位」按钮）：机场单点它，不读GPS，
+   直接把这张单订单上的上车/下车地址打上（接机=机场→酒店、送机=酒店→机场），时间照点击时刻记。
+   没有可用的机场单（包车/长团没有预先定好的地址）时，提示用平常的出发/到达。
+   记录沿用原 pinLoc 通道：记在当日日报与当前段上、随日报存数据库，管理端在日报段里能看到「机场专用」。 */
+function reportPinLoc(){if(!requireDriver())return;
+let driverId=S.driverId;_pinLoc.token++;
+let os=myOrders(),seg0=curSeg(getReport(driverId,today()));
+let isAirport=x=>x&&(x.type==="接机"||x.type==="送机")&&!["已完成","已取消","已外包"].includes(x.status);
+let o=(seg0&&seg0.orderId?os.find(x=>x.id===seg0.orderId):null)||nextOrd(os);
+if(!isAirport(o)){let alt=os.find(isAirport);if(alt)o=alt}
+if(!isAirport(o)){_pinLoc.err="没有可用的机场订单：包车/长团没有预先定好的地址，请用平常的出发・到达";_pinLoc.last=null;pinLocPaint();toast(_pinLoc.err);return}
+let fromT=mergePlace(o.from,o.fromAddr),toT=mergePlace(o.to,o.toAddr);
+let loc={status:"ok",airport:true,at:nowHM(),addr:fromT+" → "+toT,orderId:o.id};
+_pinLoc.busy=false;_pinLoc.last=loc;_pinLoc.err="";_pinLoc.dbErr=false;_pinLoc.driverId=driverId;
 let r=getReport(driverId,today());r.pinLoc=loc;
 let seg=curSeg(r);if(seg)seg.pinLoc=loc;
-log("一次定位上报 "+loc.at+" "+locText(loc));save();pinLocPaint();
-locAddress(loc,addr=>{if(!addr||token!==_pinLoc.token)return;loc.addr=addr;
-let r2=getReport(driverId,today());r2.pinLoc=loc;let seg2=curSeg(r2);if(seg2)seg2.pinLoc=loc;
-save();pinLocPaint();if(DB_MODE==="db"&&seg2)dbSaveReportMerged(r2).catch(()=>{})}); /* 查到地址名后状态行从「地址未取得」换成地址 */
-let oid=(seg&&seg.orderId)||(nextOrd(myOrders())||{}).id||"";
-dbWriteLoc("driver_locations",loc,oid).then(ok=>{if(token!==_pinLoc.token)return;
-_pinLoc.dbErr=!ok&&DB_MODE==="db";pinLocPaint();
-toast(_pinLoc.dbErr?"位置已记在本机，数据库上报失败":"一次定位已上报 · "+loc.at+" "+locAddrText(loc))})},
-e=>fail(e&&e.code===1?"定位被拒绝":e&&e.code===3?"定位超时":"无法取得位置"),
-{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
-catch(e){fail("定位不可用")}}
+o.history.push({at:nowStr(),who:drv(driverId)?.name||"司机",what:"机场专用打上订单地址 "+loc.at+" "+fromT+"→"+toT});
+log("机场专用打上 "+loc.at+" "+fromT+"→"+toT);save();pinLocPaint();
+if(DB_MODE==="db")dbSaveReportMerged(r).catch(()=>{});
+toast("机场专用已打上 · "+loc.at+" "+fromT+" → "+toT)}
 let _segTapAt=0;function _segTapGuard(){if(window._selfTesting)return false;let n=Date.now();if(n-_segTapAt<1000)return true;_segTapAt=n;return false} /* 连点防护：出发后按钮原位变到达，误连点不瞬间完成（自测连调豁免） */
 function segStart(kind){if(!requireDriver())return;if(_segTapGuard())return;let _wr=workReport();if(_wr.date!==today()){toast("昨晚夜班还有一段未点到达（日报日期"+_wr.date+"），先点到达/休息结束再出发");return}let r=_wr.r;
 if(kind==="run"&&((r.preCall&&r.preCall.alcohol==="有")||(r.preCallDraft&&r.preCallDraft.alcohol==="有"))){toast("🔴 業務前点呼酒気有，不能出车。已记录，请立刻联系Aki");return}
@@ -4308,7 +4310,7 @@ let seg={id:"s"+uid(),kind,orderId:kind==="run"&&nx?nx.id:"",vehicleId:(nx&&nx.v
 from,to,departAt:nowHM(),departPlace:from,arriveAt:"",arrivePlace:""};
 if(leg){seg.stopIdx=leg.idx;seg.legTotal=leg.total}
 segsOf(r).push(seg);
-if(_pinLoc.last&&_pinLoc.driverId===S.driverId)seg.pinLoc=_pinLoc.last; /* 出发/休息前刚点的一次定位，记到这一段上 */
+if(_pinLoc.last&&_pinLoc.driverId===S.driverId)seg.pinLoc=_pinLoc.last; /* 出发/休息前刚点的机场专用，记到这一段上 */
 if(kind==="run"&&nx){nx.status="运行中";if(!leg||leg.idx===0){nx.actDepart=seg.departAt;nx.fromActual=from} /* 多站实际出发只记第一站，后面每站不覆盖 */
 nx.events.push({k:"出发",at:seg.departAt,eid:seg.id+"-departLoc",place:from});nx.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"打卡出发 "+(leg?"第"+(leg.idx+1)+"/"+leg.total+"站 ":"")+seg.departAt+" "+from+"→"+to})}
 captureSegLoc(seg,"departLoc",kind==="rest"?"休息开始":"出发");
@@ -4324,11 +4326,14 @@ if(_done){o.actArrive=seg.arriveAt;o.toActual=seg.arrivePlace}
 o.events.push({k:"到达",at:seg.arriveAt,eid:seg.id+"-arriveLoc",place:seg.arrivePlace});o.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"打卡到达 "+(seg.legTotal>1?"第"+(seg.stopIdx+1)+"/"+seg.legTotal+"站 ":"")+seg.arriveAt+" "+seg.arrivePlace+(_done?"（完成，进结算）":"（多站未走完，继续下一站）")})}
 captureSegLoc(seg,"arriveLoc",seg.kind==="rest"?"休息结束":"到达",_wrA.date)}
 draftMark(r);log("录入"+(seg.kind==="rest"?"休息结束":"到达")+" "+seg.arriveAt+" "+seg.arrivePlace);save();render();if(DB_MODE==="db")dbPersistSegArrive(r,seg)}
-function segEdit(id,date){if(!requireDriver())return;let r=getReport(S.driverId,date||repDate()),s=segsOf(r).find(x=>x.id===id);if(!s)return;
-let _own=myOrders(r.date);if(s.orderId&&!_own.some(o=>o.id===s.orderId)&&ord(s.orderId))_own=[ord(s.orderId),..._own];
+function segEdit(id,date,_did){let _adm=!!_did&&S.role!=="driver"; /* 管理端代改：司机开车时办公室帮他改时间/地点（Aki 2027-01-01定，司机自己也能改） */
+if(_adm){if(!requirePerm("editDaily"))return}else if(!requireDriver())return;
+let _edD=_did||S.driverId,_who=_adm?(S.role==="admin"?"Aki":"Kiki"):(drv(_edD)?.name||"司机");
+let r=getReport(_edD,date||(_adm?date:repDate())),s=segsOf(r).find(x=>x.id===id);if(!s)return;
+let _own=_adm?S.orders.filter(o=>o.date===r.date&&o.driverId===_edD&&isDriverOrder(o)):myOrders(r.date);if(s.orderId&&!_own.some(o=>o.id===s.orderId)&&ord(s.orderId))_own=[ord(s.orderId),..._own];
 let _idx=segsOf(r).findIndex(x=>x.id===id),_p=segPlaces(s);
 openModal(`<h3>修改第${_idx+1}段${s.label?" · "+esc(s.label):""}</h3>
-<p class="muted">开始 ${esc(s.departAt||"时间未填")} ${esc(_p.start||"地点未填")} → 结束 ${esc(s.arriveAt||"进行中")} ${esc(_p.end||"地点未填")}。地点写大概就行（酒店名/站名），改完点「保存修改」，下面列表马上回显。</p>
+<p class="muted">${_adm?"管理端代改 · "+esc(drv(_edD)?.name||"")+" 的日报。":""}开始 ${esc(s.departAt||"时间未填")} ${esc(_p.start||"地点未填")} → 结束 ${esc(s.arriveAt||"进行中")} ${esc(_p.end||"地点未填")}。地点写大概就行（酒店名/站名），改完点「保存修改」，下面列表马上回显。</p>
 <form id="segForm"><div class="fgrid">
 <label>绑定订单（出发点错单时改这里）<select name="orderId"><option value="" ${!s.orderId?"selected":""}>无订单（空驶/回送）</option>${_own.map(o=>`<option value="${o.id}" ${s.orderId===o.id?"selected":""}>${esc(o.time)} ${esc(o.type)} ${esc(dispNo(o))} ${esc(o.guest)}（${esc(o.status)}）</option>`).join("")}</select></label>
 <label>类型<select name="kind"><option value="run" ${s.kind==="run"?"selected":""}>运行</option><option value="rest" ${s.kind==="rest"?"selected":""}>休息</option></select></label>
@@ -4338,8 +4343,8 @@ openModal(`<h3>修改第${_idx+1}段${s.label?" · "+esc(s.label):""}</h3>
 <label>结束时间（到达，进行中留空）<input name="arriveAt" type="time" value="${esc(s.arriveAt)}"></label>
 <label>开始地点（出发地）<input name="departPlace" value="${esc(_p.start)}" placeholder="地点未填，写这里：例 名古屋站 / 酒店名"></label>
 <label>结束地点（到达地）<input name="arrivePlace" value="${esc(_p.end)}" placeholder="地点未填，写这里：例 中部国际空港 / 酒店名"></label></div>
-${s.departLoc?locHTML(s.departLoc,s.id+":departLoc",s.kind==="rest"?"休息开始定位":"开始定位"):""}${s.pinLoc?locHTML(s.pinLoc,s.id+":pinLoc","一次定位"):""}${s.arriveLoc?locHTML(s.arriveLoc,s.id+":arriveLoc",s.kind==="rest"?"休息结束定位":"结束定位"):""}
-<div class="stickysave"><button type="submit">保存修改</button> <button type="button" class="danger" onclick="segDelete('${id}','${r.date}')">删除这一段</button></div></form>`);
+${s.departLoc?locHTML(s.departLoc,s.id+":departLoc",s.kind==="rest"?"休息开始定位":"开始定位"):""}${s.pinLoc?locHTML(s.pinLoc,s.id+":pinLoc","机场专用"):""}${s.arriveLoc?locHTML(s.arriveLoc,s.id+":arriveLoc",s.kind==="rest"?"休息结束定位":"结束定位"):""}
+<div class="stickysave"><button type="submit">保存修改</button>${_adm?"":` <button type="button" class="danger" onclick="segDelete('${id}','${r.date}')">删除这一段</button>`}</div></form>`);
 $("#segForm").onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);
 if(!f.get("departAt")){toast("出发时间必填，不能清空（订单状态靠它同步）");return}
 let _dep=f.get("departAt"),_arr=f.get("arriveAt"),_now=nowHM();
@@ -4347,7 +4352,7 @@ let _crossMid=_arr&&_arr<_dep&&_arr<=_now; /* 昨晚23:50出发今晨00:20到达
 if(r.date===today()&&((_dep>_now&&!_crossMid)||(_arr&&_arr>_now&&_arr>=_dep))){toast("出发/到达时间还没到（现在"+_now+"），不能把段改到未来，未保存");return}
 if(f.get("arriveAt")&&minsBetween(f.get("departAt"),f.get("arriveAt"))>16*60){toast("到达与出发对不上（超过16小时，跨午夜不算错），请核对时刻");return}
 let _oldOid=s.orderId,_newOid=f.get("orderId")||"";
-if(_newOid&&!myOrders(r.date).some(o=>o.id===_newOid)&&_newOid!==_oldOid){toast("只能绑到自己该日期的订单，未保存");return}
+if(_newOid&&!_own.some(o=>o.id===_newOid)&&_newOid!==_oldOid){toast("只能绑到该司机该日期的订单，未保存");return}
 ["kind","label","departAt","arriveAt","departPlace","arrivePlace","vehicleId"].forEach(k=>s[k]=f.get(k));
 ensureRepVehicle(r,s.vehicleId);
 s.from=s.departPlace;s.to=s.arrivePlace;
@@ -4356,12 +4361,12 @@ if(_newOid!==_oldOid){s.orderId=_newOid;_oldO=_oldOid?ord(_oldOid):null;
 let _no=_newOid?ord(_newOid):null;if(_no&&s.kind==="run")s.label=_no.type+" "+_no.no;
 if(_oldO){_oldO.events=_oldO.events.filter(ev=>ev.eid!==s.id+"-departLoc"&&ev.eid!==s.id+"-arriveLoc");
 let _runs=segsOf(r).filter(x=>x.orderId===_oldO.id&&x.kind==="run");
-if(_oldO.status!=="已取消"&&_oldO.status!=="已外包"&&_oldO.driverId===S.driverId){
+if(_oldO.status!=="已取消"&&_oldO.status!=="已外包"&&_oldO.driverId===_edD){
 let _doneOld=orderDoneBySegs(_oldO,_runs);
 _oldO.status=_doneOld?"已完成":_runs.length?"运行中":"已分配";
 _oldO.actDepart=_runs.length?_runs[0].departAt:"";_oldO.fromActual=_runs.length?_runs[0].departPlace:"";
 let _arr=_runs.filter(x=>x.arriveAt);_oldO.actArrive=_doneOld&&_arr.length?_arr[_arr.length-1].arriveAt:"";_oldO.toActual=_doneOld&&_arr.length?_arr[_arr.length-1].arrivePlace:""}
-_oldO.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"录入段改绑到"+(_no?_no.no:"无订单")+"，本单状态同步为"+_oldO.status})}}
+_oldO.history.push({at:nowStr(),who:_who,what:(_adm?"管理端代改：":"")+"录入段改绑到"+(_no?_no.no:"无订单")+"，本单状态同步为"+_oldO.status})}}
 if(s.kind==="rest"&&s.arriveAt)s.minutes=minsBetween(s.departAt,s.arriveAt);syncStops(r);
 /* 同步回订单：管理端状态/结算/时间线与司机改的段一致（多段同单按全部段判定） */
 let o=s.orderId?ord(s.orderId):null;
@@ -4370,12 +4375,12 @@ else{let dev=o.events.find(ev=>ev.eid===s.id+"-departLoc");if(dev){dev.at=s.depa
 if(s.arriveAt){let aev=o.events.find(ev=>ev.eid===s.id+"-arriveLoc");if(aev){aev.at=s.arriveAt;aev.place=s.arrivePlace}else o.events.push({k:"到达",at:s.arriveAt,eid:s.id+"-arriveLoc",place:s.arrivePlace})}
 else o.events=o.events.filter(ev=>ev.eid!==s.id+"-arriveLoc")}
 let runs=orderRunSegs(r,o),_done=orderDoneBySegs(o,runs);
-if(o.status!=="已取消"&&o.status!=="已外包"&&o.driverId===S.driverId){o.status=_done?"已完成":runs.length?"运行中":"已分配";
+if(o.status!=="已取消"&&o.status!=="已外包"&&o.driverId===_edD){o.status=_done?"已完成":runs.length?"运行中":"已分配";
 o.actDepart=runs.length?runs[0].departAt:"";o.fromActual=runs.length?runs[0].departPlace:"";
 let _arr2=runs.filter(x=>x.arriveAt);
 o.actArrive=_done&&_arr2.length?_arr2[_arr2.length-1].arriveAt:"";
 o.toActual=_done&&_arr2.length?_arr2[_arr2.length-1].arrivePlace:""} /* 已取消单改段不复活、不进结算；多站改中间站不提前完成 */
-o.history.push({at:nowStr(),who:drv(S.driverId)?.name||"司机",what:"修改录入段并同步订单："+s.departAt+" "+s.departPlace+"→"+(s.arriveAt||"进行中")+" "+(s.arrivePlace||"")+"，状态"+o.status})}
+o.history.push({at:nowStr(),who:_who,what:(_adm?"管理端代改：":"")+"修改录入段并同步订单："+s.departAt+" "+s.departPlace+"→"+(s.arriveAt||"进行中")+" "+(s.arrivePlace||"")+"，状态"+o.status})}
 draftMark(r);log("修改录入段 "+s.label);if(DB_MODE==="db"){dbPersistSegEdit(r,[_oldO,o].filter(Boolean));return}save();closeModal();render();toast("已保存，订单状态/结算已同步（演示）")}}
 function segDelete(id,date){if(!requireDriver())return;let r=getReport(S.driverId,date||repDate()),s=segsOf(r).find(x=>x.id===id);if(!s)return;
 confirmBox("删除这一段（"+s.departAt+" "+(s.label||"")+"）？订单状态会同步回退，删错了要重新打卡。","删除这一段",()=>{
@@ -4777,7 +4782,7 @@ return `<h2>使用说明（司机版）</h2>
 ${sec("1.","登录","打开Aki发的地址：如果先出现<b>访问密码</b>页，输Aki单独告诉你的访问密码（临时司机输临时码；没出现就跳过）；再输自己的<b>账号和密码</b>。登录那一下手机会问定位，点「允许」——只在登录时读一次位置，之后不追踪。账号/密码复制粘贴时注意别带空格。密码忘了找Aki重置，不要把账号借给别人。")}
 ${sec("2.","出车前：点呼＋点检","在「今日」页看顶部两个标签：<b>業務前点呼</b>和<b>日常点検</b>，没做完是红的。<br>① 点呼：点「点呼」页，确认时刻、方法（対面/電話/ビデオ通話）、健康状態，用酒精检测器测完点<b>「検知器使用・酒気 無」</b>，最后点底部大按钮<b>「業務前点呼结束，保存」</b>——不点这个按钮不算完成。酒気「有」或健康「不良」会拦住出发，立刻联系Aki。<br>② 点检：点「日报」→ 第3步「点检」，16项一项一项点「良/✘」，点完自动下一项；16项都查过没问题，可点<b>「16项都查过了 · 全部 ✔ 良好」</b>一次完成。有✘要整备的项目不能出发，联系Aki换车或整备。")}
 ${sec("3.","出发 / 到达打卡","「今日」页中间大卡片就是下一单（时间、客人、上下车点）。<br>• 车动了点大按钮<b>「出发」</b>：自动记现在的时间，并读一次定位。<br>• 到了点大按钮<b>「到达」</b>：自动记时间＋读一次定位，这单就算完成。<br>卡片下面有「导航」「电话」「指示书」小按钮。出发地/到达地不对时，点「改出发地 / 到达地」改完再打卡。<br>• 点完出发/到达，<b>下面「已记录 X 段」会逐段展开</b>：每段开始时间+开始地点 → 结束时间+结束地点（没到显示「进行中」，地点没填会写「地点未填」）。哪段不对，点那一段的<b>「✎ 修改第X段」</b>改时间/地点，保存后马上回显。<br>• <b>包车多站行程</b>（如名古屋→高山→白川乡→酒店）：卡片上列出每一站，<b>每站出发点一次「出发」、到站再点一次「到达」</b>，中间站到达这单不会完成，最后一站到达才完成。订单上地点写的是大概位置，实际停的地方不一样时，点「改到达地」改成实际停的地方（写大概就行，不用精确地址）再点到达。日报会按每段自动生成。")}
-${sec("4.","一次定位","大按钮下面有<b>「📍 一次定位」</b>：点一下只上报一次当前位置，上报完就结束，<b>不会持续追踪</b>。Aki让你报位置、或在机场等人时点它。上报后显示地点地址名；地址查不到时显示「已定位（地址未取得）」+时间，不显示坐标。不点也不影响跑单；定位被拒绝/超时也不影响出发到达打卡。")}
+${sec("4.","机场专用","大按钮下面有<b>「🛫 机场专用」</b>：跑机场单（接机/送机）时点它，<b>不用定位</b>，直接把这张单订单上的上车、下车地址打上（接机是机场→酒店、送机是酒店→机场），时间就是你点的时刻。打上后段记录里会显示「机场专用」和订单地址。<b>包车/长团不要点它</b>——长团没有预先定好的地址，点它会提醒你用平常的出发/到达；照常点出发/到达打卡，时间地点都能在「修改第X段」里改，办公室那边也能帮你改。")}
 ${sec("5.","休息","等单/吃饭休息时，「今日」页下一单卡片下面或「日报」第4步「录入」点<b>「开始休息」</b>，休息完点<b>「休息结束」</b>。连续驾驶快4小时必须休30分钟以上，系统会算。休息也记进日报，不要漏。")}
 ${sec("6.","日报（一天一份 · 可补填 · 可记多台车）","「日报」页5步：<b>点呼 → 出库 → 点检 → 录入 → 结束</b>。出库步选一单自动带入车辆，填出库时间/里程；录入步就是出发/到达/休息的段；结束步填归库时间/里程和备注，点<b>「保存日报，去归库点呼」</b>。填到一半关掉页面没关系，草稿自动保存，重开还在。缺项会弹窗提醒，确认没问题才点「仍要提交」。<br><b>补填昨天：</b>日报页（或点呼页）顶部选「昨天（补填）」或选日期，下面5步就记在那一天，不会占今天的日报；补填的运行段在录入步点「补录一段」手动填时间地点。填完记得选回「今天」。<br><b>一天用了两台车：</b>出库步点「加一台」，每台车各填出库时间/里程；点检步选车辆逐台点检；录入段会记开的哪台车；结束步每台车各填归库时间/里程。")}
 ${sec("7.","归库点呼","回公司后点「点呼」页下面的<b>業務後点呼（归库点呼）</b>，同样测酒精、点<b>「業務後点呼结束，保存」</b>。出车前、归库各一次，缺一不可。")}
@@ -6928,8 +6933,8 @@ S=keep233}
 chk("233 备份往返",rt233,detail233+"；导出超7.5MB会警告(导入上限8MB,自家备份能导回)");
 /* 第四轮234 司机中文使用说明页 */
 S.role="driver";S.driverId="d1";drvUI().tab="guide";let g234=vDriver();
-chk("234 司机使用说明",g234.includes("使用说明（司机版）")&&["登录","業務前点呼","出发","到达","一次定位","开始休息","保存日报","归库点呼","撤销刚才","運行指示書","跨午夜"].every(x=>g234.includes(x))&&drvMine().includes("使用说明（中文）"),
-"底部六标签含说明页:登录/点呼/出发到达/一次定位/休息/日报/点错撤销/指示书/跨午夜/断网,我的页也有入口");
+chk("234 司机使用说明",g234.includes("使用说明（司机版）")&&["登录","業務前点呼","出发","到达","机场专用","开始休息","保存日报","归库点呼","撤销刚才","運行指示書","跨午夜"].every(x=>g234.includes(x))&&drvMine().includes("使用说明（中文）"),
+"底部六标签含说明页:登录/点呼/出发到达/机场专用/休息/日报/点错撤销/指示书/跨午夜/断网,我的页也有入口");
 drvUI().tab="today";
 /* 第四轮235 日语法定项用词：打印模板无中文简体/内部词 */
 S.role="admin";
@@ -8214,7 +8219,7 @@ render();toast("✔ 临时码已关闭，旧临时码失效；正式访问密码
 catch(err){Object.assign(GATE,oldTemp);toast("🔴 关闭临时码失败，未保存："+dbErrMsg(err))}})}
 function vLogin(){if(DB_MODE==="boot")return `<div class="card" style="max-width:460px;margin:40px auto"><h2>AM国際交通 新车队系统</h2><p class="muted">正在连接数据库确认登录状态…</p></div>`;
 return `<div class="card" style="max-width:460px;margin:40px auto"><h2>登录</h2>
-<p class="muted">账号名+密码（账号由管理员开通）。登录后按账号角色自动进管理端或司机端。司机账号登录时会读一次位置记入登录记录，之后不追踪；需要上报位置时，在出发/到达/休息页点「一次定位」，点一次报一次，不持续追踪。</p>
+<p class="muted">账号名+密码（账号由管理员开通）。登录后按账号角色自动进管理端或司机端。司机账号登录时会读一次位置记入登录记录，之后不追踪；机场单在出发/到达/休息页点「机场专用」，直接打上订单上的酒店/机场地址，不读定位、不持续追踪。</p>
 <form id="loginForm" onsubmit="return dbLogin(event)">
 <label>账号名<input id="loginUser" autocomplete="username" autocapitalize="none" placeholder="例：ark"></label>
 <label>密码<input id="loginPass" type="password" autocomplete="current-password" placeholder="密码"></label>
@@ -8231,7 +8236,7 @@ return `<div class="card" style="border:1px solid var(--acc2)"><b class="grn">�
 <span class="muted">账号 ${esc(DB_PROFILE?DB_PROFILE.username:"")} · 订单 ${S.orders.length} 单 · 司机 ${S.drivers.length} 人 · 车辆 ${S.vehicles.length} 台 · 来源 ${S.sources.length} 个${S.role==="driver"?"（只显示派给你的订单，数据库权限控制）":""}</span>
 ${DB_EXTRAS_ERR?`<div class="red" style="margin-top:6px">🔴 ${esc(DB_EXTRAS_ERR)}（这几类先按空显示，不要当没有记录）</div>`:""}
 ${empty?`<div style="margin-top:6px"><b>数据库目前是空的</b><span class="muted">：还没有订单/司机/车辆数据（这里显示的是空状态，不是演示数据）。新建订单会真实写进数据库。</span></div>`:""}
-<details class="more"><summary>已接数据库的功能清单</summary><div class="muted" style="margin-top:4px">已接数据库（写成功读回确认才显示，失败红字报错、表单保留）：新建订单、司机自添单、确认自添、派单/改派/外包/退回待分配（退回后写入notifications通知原司机「订单已取消分配」，司机今日页/订单页可见亮红点，通知失败会在结果里红字明说）、A–J代号、取消/恢复、收集表补金额、编辑订单（内部价Aki/Kiki可见，Kiki只能补空）、司机出发/到达/休息（包车多站每站出发/到达，中间站到达不完成、最后一站才进结算，站点存订单itinerary、每段存日报segments）、一次定位上报、日报保存、点呼保存、日常点检、车辆/司机档案增改与状态（仅Aki）、管理者档案增改（仅Aki）、遗失物/苦情登记编辑处理、设置与来源/外包名单（仅Aki，默认价读settings）、证件/车辆照片/点呼视频文件本体上传私有文件库+审核+签名链接下载、导入Excel/CSV逐单写库、入金标记、账号管理（仅ark建号/重置密码/停用启用，含最近登录）、订单已读（司机看到自己的单自动记，订单卡显示已读/未读）、监控页（ark/Kiki看每位司机登录/已读/出发到达/定位/日报点呼，未读临近用车标红）。暂未接（点了会红字提示未保存）：請求書/領収書/工资单编辑、备份导入。旧的只存文件名记录下载不了原件，重新上传一次即可。</div></details></div>`}
+<details class="more"><summary>已接数据库的功能清单</summary><div class="muted" style="margin-top:4px">已接数据库（写成功读回确认才显示，失败红字报错、表单保留）：新建订单、司机自添单、确认自添、派单/改派/外包/退回待分配（退回后写入notifications通知原司机「订单已取消分配」，司机今日页/订单页可见亮红点，通知失败会在结果里红字明说）、A–J代号、取消/恢复、收集表补金额、编辑订单（内部价Aki/Kiki可见，Kiki只能补空）、司机出发/到达/休息（包车多站每站出发/到达，中间站到达不完成、最后一站才进结算，站点存订单itinerary、每段存日报segments）、机场专用打上订单地址（随日报存、管理端日报段可见）、日报保存、点呼保存、日常点检、车辆/司机档案增改与状态（仅Aki）、管理者档案增改（仅Aki）、遗失物/苦情登记编辑处理、设置与来源/外包名单（仅Aki，默认价读settings）、证件/车辆照片/点呼视频文件本体上传私有文件库+审核+签名链接下载、导入Excel/CSV逐单写库、入金标记、账号管理（仅ark建号/重置密码/停用启用，含最近登录）、订单已读（司机看到自己的单自动记，订单卡显示已读/未读）、监控页（ark/Kiki看每位司机登录/已读/出发到达/定位/日报点呼，未读临近用车标红）。暂未接（点了会红字提示未保存）：請求書/領収書/工资单编辑、备份导入。旧的只存文件名记录下载不了原件，重新上传一次即可。</div></details></div>`}
 async function dbBoot(){if(window._selfTesting)return;render();let c=sbClient();
 if(!c){DB_MODE="gate";GATE.blocked=true;GATE.err="访问门确认失败（登录组件没加载出来，多半网络问题），先不显示登录页。请检查网络后点「重新确认」。";render();return}
 if(!_authHooked&&c.auth&&c.auth.onAuthStateChange){_authHooked=true;
@@ -9001,7 +9006,7 @@ try{await dbReloadRender()}catch(e){queueSegRetry(label,()=>dbPersistSegArrive(r
 function dbPersistSegEdit(r,o){dbEnqueue(async()=>{
 if(!(await dbEnsureSession())){queueSegRetry("改段/撤销",()=>dbPersistSegEdit(r,o));
 sessionExpired("登录会话已失效，这次改段/撤销还没写进数据库。重新登录后会自动补写，先别重复操作");return}
-try{for(let oo of (Array.isArray(o)?o:[o])){if(oo&&oo.driverId===S.driverId&&["已分配","运行中","已完成"].includes(oo.status)){
+try{for(let oo of (Array.isArray(o)?o:[o])){if(oo&&(oo.driverId===S.driverId||S.role!=="driver")&&["已分配","运行中","已完成"].includes(oo.status)){ /* 管理端代改时 S.driverId 不是该司机，放行条件加上管理端身份，订单状态照样同步 */
 await dbPatchOrder(oo,{status:DB_STATUS[oo.status],
 actual_depart_at:oo.actDepart?dbTs(oo.date,oo.actDepart):null,
 actual_arrive_at:oo.actArrive?dbTs(oo.actDepart&&oo.actArrive<oo.actDepart?addDays(oo.date,1):oo.date,oo.actArrive):null})}} /* 改绑时旧单先回退再绑新单;任一失败不保存日报段,刷新为数据库状态 */
